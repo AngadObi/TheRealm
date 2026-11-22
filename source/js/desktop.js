@@ -1,5 +1,5 @@
 /* ---------- laptop layout: sidebar nav (shown by desktop.css on wide screens only) ---------- */
-const SIDE=[['list','Today','list','T'],['road','Road','road','R'],['cal','Calendar','week',''],['main','Campaigns','flag','Q'],['side','Side Quests','path','S'],['dragons','The Dragons','flame','D']];
+const SIDE=[['list','Today','list','T'],['cal','Calendar','week',''],['road','Road','road','R'],['main','Campaigns','flag','Q'],['side','Side Quests','path','S'],['dragons','The Dragons','flame','D']];
 let _sh='';
 function renderSide(){
   const el=$('#sidenav');if(!el)return;

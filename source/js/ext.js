@@ -101,7 +101,7 @@ function dragonsHTML(){
 function extMainHTML(){return U.view==='cal'?weekHTML():U.view==='main'?mainHTML():U.view==='side'?sideHTML():dragonsHTML();}
 function extDock(){
   const pill=(v,ic,l)=>`<button type="button" role="tab" aria-selected="${U.view===v}" class="${U.view===v?'on':''}" data-act="goto" data-v="${v}">${ico(ic,20,'currentColor',1.7)}${l}</button>`;
-  if(U.view==='dragons'||U.view==='cal')return `<div class="dock"><div class="pill" style="width:150px"><button type="button" class="on" data-act="goto" data-v="list" style="width:100%">${ico('list',20,'currentColor',1.8)}Today</button></div></div>`;
+  if(U.view==='dragons')return `<div class="dock"><div class="pill" style="width:150px"><button type="button" class="on" data-act="goto" data-v="list" style="width:100%">${ico('list',20,'currentColor',1.8)}Today</button></div></div>`;
   return `<div class="dock"><div class="pill" role="tablist" aria-label="Quests">${pill('main','flag','Campaigns')}${pill('side','path','Side')}</div>
   ${U.view==='side'?`<button type="button" class="tray" data-act="roll" aria-label="Roll the dice for a side quest">${ico('dice',26,'currentColor',1.5)}</button>`:''}</div>
   <button type="button" class="fab" data-act="${U.view==='main'?'addQuest':'addIdea'}" aria-label="${U.view==='main'?'Add a quest':'Add an idea'}">${ico('plus',28,'currentColor',2.4)}</button>`;
@@ -138,6 +138,9 @@ function rollSheetHTML(){
     <div class="btns" style="margin-top:14px"><button type="button" class="btn ghost" data-act="rollAgain">Roll again</button><button type="button" class="btn" data-act="rollToday">Do it today</button></div></div>`;
 }
 function extSheets(){
+  if(U.sheet==='syncconf'&&U.sc)return syncSheetHTML();
+  if(U.sheet==='backups'&&U.bk)return bkSheetHTML();
+  if(U.sheet==='rebuild'&&U.rb)return rbSheetHTML();
   if(U.sheet==='quest'&&U.qs)return questSheetHTML();
   if(U.sheet==='cols'&&U.camp)return colsSheetHTML();
   if(U.sheet==='topic'&&U.tp)return topicSheetHTML();
@@ -203,6 +206,15 @@ function extAct(act,v,id,el){
     case 'copyLog':{const tx=sortingLogText();U.menu=false;renderOverlay();
       const done=()=>toast({face:6,text:'Sorting log copied. Paste it to Claude.'});
       try{navigator.clipboard.writeText(tx).then(done,()=>{window.prompt&&0;toast({face:2,text:'Could not copy. Try again.'});});}catch(e){toast({face:2,text:'Could not copy. Try again.'});}break;}
+    case 'scMerge':scChoose('merge');break;
+    case 'scLocal':scChoose('local');break;
+    case 'scCloud':scChoose('cloud');break;
+    case 'scLater':U.sheet=null;renderOverlay();break;
+    case 'bkOpen':U.menu=false;bkOpen();break;
+    case 'bkRestore':bkRestore(v);break;
+    case 'rbOpen':rbOpen();break;
+    case 'rbGo':rbGo();break;
+    case 'syncFix':if(syncHold&&U.sc){U.menu=false;U.sheet='syncconf';renderOverlay();}else{syncSoon(100);}break;
     case 'sync':if(window.realmSync){realmSync.user()?realmSync.signOut():realmSync.signIn();}break;
     case 'councilK':openCouncil(v);break;
     case 'dragonCall':openCouncil({dragon:'day',elder:'week',wyrm:'month',ancient:'year'}[v]);break;
@@ -340,40 +352,6 @@ function extCouncilHTML(){
   ${sections('flame','var(--glow)','Slay the '+dragonName,'The one you dread most '+scope,TAGS[tier])}${dr}${picker}${dt?'':newDragonHTML()}
   <div class="btns" style="margin-top:22px"><button type="button" class="btn" data-act="saveCouncilK">Save Plan</button></div>${ritAgainBtn(kind)}</div>`;
 }
-
-/* ---------- sync across devices through the artifact database ---------- */
-var pushT=0,lastJson='';
-function pushSoon(){clearTimeout(pushT);pushT=setTimeout(push,1500);}
-async function push(){
-  if(!DB)return;
-  try{
-    const copy=Object.assign({},S);delete copy.logq;const st=Object.assign({},S.settings);delete st.theme;copy.settings=st;
-    const js=JSON.stringify(copy);lastJson=js;await DB.doc('state/main').set({rev:S.rev,json:js,at:new Date().toISOString()});
-  }catch(e){}
-}
-function syncInit(){
-  if(!DB)return;
-  try{
-    DB.doc('state/main').onSnapshot(snap=>{
-      if(snap.metadata&&snap.metadata.hasPendingWrites)return;
-      if(!snap.exists){if(S.rev>0)push();return;}
-      const d=snap.data();if(!d||!d.json||d.json===lastJson)return;lastJson=d.json;
-      if(d.rev>S.rev){
-        try{
-          const o=JSON.parse(d.json);
-          if(o&&o.v===1&&o.cats&&o.tasks){
-            const keep={logq:S.logq,theme:S.settings.theme};
-            S=o;S.logq=keep.logq;S.settings=S.settings||{};S.settings.theme=keep.theme;S.rev=d.rev;
-            S.quests=S.quests||[];S.ideas=S.ideas||[];S.halls=S.halls||defaultHalls();S.cplans=S.cplans||{};
-            save(true);applyTheme();LC.key='';
-            if(!U.sheet&&!U.council&&!U.menu&&!(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)))render();else{renderHead();renderMain();renderDock();}
-          }
-        }catch(e){}
-      }else if(d.rev<S.rev){pushSoon();}
-    },()=>{});
-  }catch(e){}
-}
-
 
 /* ---------- the one-liner library: lines fire only when their use-when condition is true ---------- */
 const pick0=window.pickLine;

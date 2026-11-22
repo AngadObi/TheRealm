@@ -73,7 +73,7 @@ async function flush(){
 function logEv(ev,t,extra){
   if(!t||t.s)return;
   const k=S.cats.find(c=>c.id===t.cat);
-  S.logq.push(Object.assign({id:uid(),ev,title:t.title,cat:k?k.name:'',date:t.date,time:t.time||'',dur:t.dur||0,moves:t.moves||0,at:new Date().toISOString()},extra||{}));
+  S.logq.push(Object.assign({id:uid(),ev,title:t.title,cat:k?k.name:'',date:t.date,time:t.time||'',dur:t.dur||0,moves:t.moves||0,tags:t.tags||[],at:new Date().toISOString()},extra||{}));
   if(S.logq.length>1000)S.logq.splice(0,S.logq.length-1000);
   save();flush();
 }
@@ -400,9 +400,11 @@ function headHTML(){
   <div class="bub g ${line.text.length>105?'s4':line.text.length>80?'s3':line.text.length>55?'s2':''}" role="status">${esc(line.text)}</div>`;
 }
 function dockHTML(){
-  if(U.view!=='list'&&U.view!=='road')return extDock();
+  if(U.view!=='list'&&U.view!=='road'&&U.view!=='cal')return extDock();
+  if(U.view==='cal')return `<div class="dock"><div class="pill" role="tablist" aria-label="View"><button type="button" role="tab" aria-selected="false" data-act="goto" data-v="list">${ico('list',20,'currentColor',1.8)}List</button><button type="button" role="tab" aria-selected="true" class="on" data-act="goto" data-v="cal">${ico('week',20,'currentColor',1.7)}Calendar</button></div></div>`;
   const u=unplaced().length;
-  return `<div class="dock"><div class="pill" role="tablist" aria-label="View"><button type="button" role="tab" aria-selected="${U.view==='list'}" class="${U.view==='list'?'on':''}" data-act="view" data-v="list">${ico('list',20,'currentColor',1.8)}List</button><button type="button" role="tab" aria-selected="${U.view==='road'}" class="${U.view==='road'?'on':''}" data-act="view" data-v="road">${ico('road',20,'currentColor',1.7)}Road</button></div>
+  const sec=U.view==='road'?`<button type="button" role="tab" aria-selected="true" class="on" data-act="view" data-v="road">${ico('road',20,'currentColor',1.7)}Road</button>`:`<button type="button" role="tab" aria-selected="false" data-act="goto" data-v="cal">${ico('week',20,'currentColor',1.7)}Calendar</button>`;
+  return `<div class="dock"><div class="pill" role="tablist" aria-label="View"><button type="button" role="tab" aria-selected="${U.view==='list'}" class="${U.view==='list'?'on':''}" data-act="view" data-v="list">${ico('list',20,'currentColor',1.8)}List</button>${sec}</div>
   ${U.view==='road'?`<button type="button" class="tray" data-act="tray" aria-label="Unplaced tasks, ${u}">${ico('basket',24,'currentColor',1.6)}${u?`<b>${u}</b>`:''}</button>`:''}</div>
   <button type="button" class="fab" data-act="add" aria-label="Add a task">${ico('plus',28,'currentColor',2.4)}</button>`;
 }
@@ -411,7 +413,8 @@ function menuHTML(){
   const bn=(n,col,ic)=>`<div class="ban g" style="background-color:${col};border-radius:3px 3px 0 0">${ico(ic,22,'var(--brass-l)',1.6)}<b>${n}</b></div>`;
   return `<div class="full g" role="dialog" aria-label="Menu"><div style="display:flex;align-items:center;height:64px;padding-top:16px;margin-bottom:12px"><h1 class="fell" style="margin:0;flex:1;font:400 34px var(--fell)">The Realm</h1><button type="button" class="ib quiet" data-act="closeMenu" aria-label="Close menu">${ico('x',20,'currentColor',2)}</button></div>
 ${bn('Quests','#4A4128','flag')}
-  ${row('list','Today','the list and the road','goto','',false,'list')}
+  ${row('list','Today','the list','goto','',false,'list')}
+  ${row('road','Road','the day on a timeline','goto','',false,'road')}
   ${row('week','Calendar','the week, day by day','goto','',false,'cal')}
   ${row('flame','The Dragons','day and week','goto','',false,'dragons')}
   ${row('flag','Campaigns','projects, boards and goals','goto','',false,'main')}
@@ -427,6 +430,9 @@ ${bn('Quests','#4A4128','flag')}
   <div class="themes">${['dark','light','system'].map(v=>`<button type="button" class="chip ${(S.settings.theme||'dark')===v?'on':''}" data-act="theme" data-v="${v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div>
   ${row('eye','Sir Reg speaks',S.settings.mute?'muted':'on, dry as ever','mute',`<span class="tag ${S.settings.mute?'dim':''}" style="margin:0">${S.settings.mute?'OFF':'ON'}</span>`)}
   ${row('tech','Sync across devices',(window.realmSync?realmSync.status():(DB?'on, through this link':'off')),'sync',window.realmSync&&realmSync.user()?'<span class="tag" style="margin:0">ON</span>':'')}
+  ${syncHold?row('tech','Sync is paused','two versions found, tap to choose','syncFix'):''}
+  ${row('admin','Backups','restore an earlier state','bkOpen')}
+  ${row('tech','Rebuild from history','bring tasks back from the cloud log','rbOpen')}
   ${row('admin','Copy data as JSON','your backup, as text','export')}
   ${row('tech','Reset to sample tasks',U.confirm==='reset'?'tap again to confirm':'start over with the examples','reset')}
   ${row('rest','Clear everything',U.confirm==='clear'?'tap again to confirm':'delete all tasks','clear')}`:''}
