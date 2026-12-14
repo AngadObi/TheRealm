@@ -395,7 +395,7 @@ const monOf=ds=>{const d=new Date(ds+'T12:00:00');return addDays(ds,-((d.getDay(
 function calStart(){if(!U.calStart)U.calStart=monOf(today());return U.calStart;}
 function calHead(){
   const s=calStart(),e=addDays(s,6),ds=[...Array(7)].map((_,i)=>addDays(s,i));
-  const open=S.tasks.filter(t=>!t.done&&t.date>=s&&t.date<=e).length;
+  const open=S.tasks.filter(t=>!isOg(t)&&!t.done&&t.date&&(t.date>=s&&t.date<=e||(t.date<today()&&today()>=s&&today()<=e))).length;
   const pool=!open?['An empty week. Suspicious, but welcome.']:open<6?['Manageable. Do not tell the week I said so.']:open<14?[open+' open this week. Spread thin, spread kind.']:['Busy. The week has opinions, and so do I.'];
   const a=new Date(s+'T12:00:00'),b=new Date(e+'T12:00:00');
   const rng=a.getDate()+' '+MON[a.getMonth()]+' to '+b.getDate()+' '+MON[b.getMonth()];
@@ -405,12 +405,12 @@ function weekHTML(){
   const s=calStart(),td=today(),isNow=s===monOf(td);
   let h=`<div class="wnav"><button type="button" class="chip" data-act="calPrev" aria-label="Previous week">\u2039</button><button type="button" class="chip ${isNow?'on':''}" data-act="calToday">This week</button><button type="button" class="chip" data-act="calNext" aria-label="Next week">\u203a</button></div>`;
   for(let i=0;i<7;i++){
-    const d=addDays(s,i),ts=S.tasks.filter(t=>t.date===d).sort((x,y)=>x.done!==y.done?(x.done?1:-1):(x.time||'99')<(y.time||'99')?-1:(x.time||'99')>(y.time||'99')?1:0);
+    const d=addDays(s,i),dated=S.tasks.filter(t=>!isOg(t)&&t.date===d),late=d===td?S.tasks.filter(t=>!isOg(t)&&!t.done&&t.date&&t.date<td):[],ogs=d>=td?S.tasks.filter(t=>isOg(t)&&!t.done&&(!t.start||t.start<=d)&&(!t.end||t.end>=d)):[],ts=dated.sort((x,y)=>x.done!==y.done?(x.done?1:-1):(x.time||'99')<(y.time||'99')?-1:(x.time||'99')>(y.time||'99')?1:0);
     const dl=S.quests.filter(q=>!q.done&&q.due===d);
-    const open=ts.filter(t=>!t.done).length;
+    const open=ts.filter(t=>!t.done).length+late.length;
     h+=`<section data-d="${d}" class="wd ${d===td?'now':''} ${d<td?'past':''}"><div class="wh"><b>${fmtHead(d)}</b><span>${d===td?'TODAY':d===addDays(td,1)?'TOMORROW':''}${open?(d===td||d===addDays(td,1)?' \u00b7 ':'')+open+' OPEN':''}</span><button type="button" class="wplus" data-act="calAdd" data-v="${d}" aria-label="Add a task on ${fmtHead(d)}">${ico('plus',18,'var(--bone)',2.2)}</button></div>`+
       dl.map(q=>`<div class="wdl" data-act="openQuest" data-id="${q.id}">${ico('flag',16,'var(--brass-l)',1.8)}<span>${esc(q.title)}</span><em>DEADLINE</em></div>`).join('')+
-      (ts.length?ts.map(t=>rowHTML(t,false)).join(''):dl.length?'':'<p class="wfree">Free.</p>')+'</section>';
+      (ts.length||late.length||ogs.length?late.map(t=>rowHTML(t,true,'T')).join('')+ts.map(t=>rowHTML(t,false)).join('')+ogs.map(t=>rowHTML(t,false,'T')).join(''):dl.length?'':'<p class="wfree">Free.</p>')+'</section>';
   }
   return h;
 }
@@ -448,6 +448,7 @@ function cdTarget(){
 document.addEventListener('pointerdown',e=>{
   if(U.view!=='cal'||U.sheet||U.council||U.camp)return;
   const row=e.target.closest('.row');if(!row||e.target.closest('.cb')||!row.dataset.id)return;
+  {const tt=S.tasks.find(x=>x.id===row.dataset.id);if(tt&&isOg(tt))return;}
   cd={row,id:row.dataset.id,x:e.clientX,y:e.clientY,cx:e.clientX,cy:e.clientY,pid:e.pointerId,lifted:false,tgt:null};
   cd.t=setTimeout(()=>{
     if(!cd)return;cd.lifted=true;
