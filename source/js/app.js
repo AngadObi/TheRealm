@@ -371,11 +371,11 @@ function listHTML(){
   const items=c.over.concat(c.tt).concat(c.og.filter(t=>ogState(t,td)!=='exp'));
   const fin=S.tasks.filter(t=>isOg(t)&&t.done&&t.doneAt&&ymd(new Date(t.doneAt))===td);
   const dd=t=>t.done||(isOg(t)&&t.dayDone===td);
-  const srt=(p,q)=>(dd(p)?1:0)-(dd(q)?1:0)||sortTasks({done:false,time:p.time,createdAt:p.createdAt},{done:false,time:q.time,createdAt:q.createdAt});
+  const srt=(p,q)=>(dd(p)?1:0)-(dd(q)?1:0)||((p.tord===undefined?1e9:p.tord)-(q.tord===undefined?1e9:q.tord))||sortTasks({done:false,time:p.time,createdAt:p.createdAt},{done:false,time:q.time,createdAt:q.createdAt});
   let w='';
   PRIS.forEach(([k,nm,ic,col])=>{
     const ts=items.filter(t=>!t.done&&priOf(t)===k).sort(srt);
-    w+=`<section class="cat"><button type="button" class="bplus bw" data-act="addW" data-v="${k}" aria-label="Add to ${nm}">${ico('plus',18,'var(--bone)',2.2)}</button><div class="wbn hp" style="--tc:${col}">${ico(ic,20,col,1.7)}<b>${nm}</b></div>${ts.map(t=>rowHTML(t,isOver(t),'T')).join('')}</section>`;
+    w+=`<section class="cat" data-sec="${k}"><button type="button" class="bplus bw" data-act="addW" data-v="${k}" aria-label="Add to ${nm}">${ico('plus',18,'var(--bone)',2.2)}</button><div class="wbn hp" style="--tc:${col}">${ico(ic,20,col,1.7)}<b>${nm}</b></div>${ts.map(t=>rowHTML(t,isOver(t),'T')).join('')}</section>`;
   });
   const dl=items.filter(t=>t.done).concat(fin).sort(sortTasks);
   if(dl.length)w+=`<section class="cat"><div class="wbn" style="--tc:#7C7A6E">${ico('check',20,'#7C7A6E',1.7)}<b>Done</b></div>${dl.map(t=>rowHTML(t,false,'T')).join('')}</section>`;
