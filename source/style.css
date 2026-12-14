@@ -763,3 +763,5 @@ body.cdon{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .pgth .stx{background:none;border:0;width:36px;height:36px}
 .kinrow{display:flex;gap:8px;margin-top:6px}.kinrow .kin{flex:1;margin-top:0;min-width:0}.kgo{width:50px;border-radius:6px}
 .chipb{flex:none;height:34px;padding:0 14px;border:1.5px solid var(--brass);border-radius:17px;background:var(--tile);color:var(--bone);font:500 13px var(--sans);margin-right:2px}
+
+.chips.dts{gap:12px}.chips .dl{display:flex;align-items:center;gap:8px;font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}.chips .dl input{height:38px;font:400 14px var(--mono);background:var(--tile);color:var(--bone);border:1px solid var(--border);border-radius:3px;padding:0 8px;color-scheme:dark}.chip.lnkc{background:none;border-color:transparent;color:var(--dim);text-decoration:underline}

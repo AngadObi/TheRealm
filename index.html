@@ -775,6 +775,8 @@ body.cdon{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .kinrow{display:flex;gap:8px;margin-top:6px}.kinrow .kin{flex:1;margin-top:0;min-width:0}.kgo{width:50px;border-radius:6px}
 .chipb{flex:none;height:34px;padding:0 14px;border:1.5px solid var(--brass);border-radius:17px;background:var(--tile);color:var(--bone);font:500 13px var(--sans);margin-right:2px}
 
+.chips.dts{gap:12px}.chips .dl{display:flex;align-items:center;gap:8px;font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}.chips .dl input{height:38px;font:400 14px var(--mono);background:var(--tile);color:var(--bone);border:1px solid var(--border);border-radius:3px;padding:0 8px;color-scheme:dark}.chip.lnkc{background:none;border-color:transparent;color:var(--dim);text-decoration:underline}
+
 /* ===== Laptop layout. Only applies to wide windows; phones and the installed app never see it. ===== */
 .sidenav,.rbt{display:none}
 @media (min-width:900px){
@@ -1521,10 +1523,16 @@ const REPS=[['','Once'],['daily','Daily'],['weekdays','Weekdays'],['weekly','Wee
 
 
 /* ---------- Sir Reg ---------- */
+const PRIS=[['p','Prioritize today','flame','#D9694F'],['g','Good to get done','list','#B79A63'],['i','If you have time','easy','#9DB6C8'],['o','Ongoing','wheel','#A9C46F']];
+function priOf(t){if(t.pri)return t.pri;const g=k=>!!(t.tags&&t.tags.includes(k));return (g('shadow')||g('sworn'))?'p':(g('cobweb')||g('nibble'))?'i':'g';}
+const isOg=t=>t.pri==='o';
+function ogState(t,td){if(t.done)return 'fin';if(t.start&&t.start>td)return 'fut';if(t.end&&t.end<td)return 'exp';return t.dayDone===td?'dd':'act';}
 function context(){
-  const td=today(),all=S.tasks,tt=all.filter(t=>t.date===td),open=tt.filter(t=>!t.done),over=all.filter(t=>!t.done&&t.date&&t.date<td);
+  const td=today(),all=S.tasks.filter(t=>!isOg(t)),tt=all.filter(t=>t.date===td),open=tt.filter(t=>!t.done),over=all.filter(t=>!t.done&&t.date&&t.date<td);
   const cl=all.filter(t=>t.done&&t.doneAt&&t.date&&t.date<td&&ymd(new Date(t.doneAt))===td).length;
-  return {td,tt,open,over,done:tt.length-open.length+cl,total:tt.length+over.length+cl};
+  const og=S.tasks.filter(t=>isOg(t)&&['act','dd','exp'].includes(ogState(t,td)));
+  const oa=og.filter(t=>ogState(t,td)==='act'),ox=og.filter(t=>ogState(t,td)==='exp'),od=og.filter(t=>ogState(t,td)==='dd');
+  return {td,tt,og,open:open.concat(oa),over:over.concat(ox),done:tt.length-open.length+cl+od.length,total:tt.length+over.length+cl+og.length};
 }
 function scenario(c){
   if(S.settings.mute)return ['muted',{n:c.open.length}];
@@ -1568,16 +1576,21 @@ function toast(line,undo){
 /* ---------- actions ---------- */
 function tick(id){
   const t=S.tasks.find(x=>x.id===id);if(!t)return;
+  if(isOg(t)&&!t.done&&ogState(t,today())!=='exp'){
+    const td=today();t.dayDone=t.dayDone===td?null:td;save();
+    if(t.dayDone===td)toast(say('done',{n:context().open.length}),()=>{t.dayDone=null;save();render();});
+    render();return;
+  }
   const prev={done:t.done,doneAt:t.doneAt,steps:(t.steps||[]).map(s=>s.done)};const tier0=tierOf(t);let spawned=null;
   t.done=!t.done;t.doneAt=t.done?Date.now():null;if(t.done&&t.steps)t.steps.forEach(s=>s.done=true);syncCol(t);
   if(t.done&&t.rep&&!t.spawn){const nd=nextDate(t.date<today()?today():t.date,t.rep);spawned={id:uid(),title:t.title,cat:t.cat,date:nd,time:t.time||'',dur:t.dur,done:false,moves:0,createdAt:Date.now(),rep:t.rep,q:t.q};if(t.note)spawned.note=t.note;if(t.steps&&t.steps.length)spawned.steps=t.steps.map(s=>({id:uid(),t:s.t,done:false}));S.tasks.push(spawned);t.spawn=spawned.id;}
   else if(!t.done&&t.spawn){const sp=S.tasks.find(x=>x.id===t.spawn);if(sp&&!sp.done)S.tasks.splice(S.tasks.indexOf(sp),1);t.spawn=null;}
   save();
   if(t.done)campProgress(t);
-  if(t.done)logEv('done',t,{ageDays:diffDays(today(),t.date)});
+  if(t.done)logEv('done',t,{ageDays:diffDays(today(),t.date||t.end||today())});
   let line;
   if(t.done){
-    const c=context();const age=diffDays(c.td,t.date);
+    const c=context();const age=diffDays(c.td,t.date||t.end||c.td);
     if(tier0)line=say('dragonSlain');
     else if(age>=14)line=say('longOverdue',{days:age});
     else if(Date.now()-t.createdAt<60000)line=say('quick');
@@ -1587,7 +1600,7 @@ function tick(id){
   render();
 }
 function postpone(id){
-  const t=S.tasks.find(x=>x.id===id);if(!t)return;
+  const t=S.tasks.find(x=>x.id===id);if(!t||isOg(t))return;
   const prev={date:t.date,moves:t.moves};
   t.date=addDays(today(),1);t.moves=(t.moves||0)+1;save();logEv('postponed',t);
   render();
@@ -1631,16 +1644,16 @@ function stepTick(i){const t=curTask();if(!t||!t.steps||!t.steps[i])return;const
   if(s.done&&!t.done&&t.steps.every(x=>x.done)){toast({face:3,text:'All steps done. Tick the task itself?'});}}
 function openAdd(id){U.toast=null;renderToast();
   const t=id?S.tasks.find(x=>x.id===id):null;
-  U.add={id:id||null,text:t?t.title:'',date:t?t.date:today(),time:t?t.time:'',cat:t?t.cat:(S.last||S.cats[0].id),dur:t?t.dur:30,rep:t?(t.rep||''):'',q:t?(t.q||''):'',col:t?(t.col||''):'',tags:t&&t.tags?t.tags.slice():[],over:{date:!!t,time:!!t,cat:!!t,dur:!!t,rep:!!t},confirmDel:false,open:null};
+  U.add={id:id||null,pri:t?priOf(t):'g',start:(t&&t.start)||today(),end:(t&&t.end)||addDays(today(),7),more:false,text:t?t.title:'',date:t?t.date:today(),time:t?t.time:'',cat:t?t.cat:(S.last||S.cats[0].id),dur:t?t.dur:30,rep:t?(t.rep||''):'',q:t?(t.q||''):'',col:t?(t.col||''):'',tags:t&&t.tags?t.tags.slice():[],over:{date:!!t,time:!!t,cat:!!t,dur:!!t,rep:!!t},confirmDel:false,open:null};
   U.sheet='add';renderOverlay();
   if(!id)setTimeout(()=>{const i=$('#addInput');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}},60);
 }
-function metaHTML(){
+function metaMore(){
   const a=U.add,td=today(),tm=addDays(td,1),k=cat(a.cat);
   const dl=!a.date?'No date':a.date===td?'Today':a.date===tm?'Tomorrow':fmtHead(a.date);
   const dur=a.dur>=60&&a.dur%60===0?(a.dur/60)+' h':a.dur+' min';
   const pill=(id,inner)=>`<button type="button" class="chip ${U.add.open===id?'on':''}" data-act="pick" data-v="${id}">${inner}</button>`;
-  let h=`<div class="chips sm">${a.n>1?`<span class="cnt2">${a.n} tasks</span>`:''}${pill('date',esc(dl))}${pill('time',a.time||'No time')}${pill('cat',ico(iconOf(k),16,'var(--brass-l)',1.6)+esc(k.name))}${pill('dur',dur)}${pill('tags',(a.tags&&a.tags.length)?esc(a.tags.map(x=>tagDef(x).name).join(' \u00b7 ')):'Tags')}${a.rep?pill('rep','\u21bb '+(REPS.find(r=>r[0]===a.rep)||[0,''])[1]):pill('rep','Repeat')}${S.quests.some(q=>!q.done)||a.q?pill('quest',(questOf(a.q)?esc(questOf(a.q).title):'No quest')):''}${a.q&&questOf(a.q)?pill('col',esc((()=>{const qq=questOf(a.q),tpp=addTp(a),cs=colsOf(tpp);const c=cs.find(x=>x.id===a.col);return c?c.name:cs.find(x=>x.id===(a.id?(S.tasks.find(t=>t.id===a.id)||{}).col:''))?.name||cs.find(x=>x.id===startCol(tpp)).name;})())):''}</div>`;
+  let h=`<div class="chips sm">${a.n>1?`<span class="cnt2">${a.n} tasks</span>`:''}${pill('time',a.time||'No time')}${pill('dur',dur)}${a.rep?pill('rep','\u21bb '+(REPS.find(r=>r[0]===a.rep)||[0,''])[1]):pill('rep','Repeat')}${S.quests.some(q=>!q.done)||a.q?pill('quest',(questOf(a.q)?esc(questOf(a.q).title):'No quest')):''}${a.q&&questOf(a.q)?pill('col',esc((()=>{const qq=questOf(a.q),tpp=addTp(a),cs=colsOf(tpp);const c=cs.find(x=>x.id===a.col);return c?c.name:cs.find(x=>x.id===(a.id?(S.tasks.find(t=>t.id===a.id)||{}).col:''))?.name||cs.find(x=>x.id===startCol(tpp)).name;})())):''}</div>`;
   const o=a.open;
   if(o==='date')h+=`<div class="chips sm sub"><button type="button" class="chip ${a.date===td?'on':''}" data-act="setDate" data-v="${td}">Today</button><button type="button" class="chip ${a.date===tm?'on':''}" data-act="setDate" data-v="${tm}">Tomorrow</button>${a.q?`<button type="button" class="chip ${!a.date?'on':''}" data-act="setDate" data-v="">No date</button>`:''}<input type="date" id="addDate" value="${a.date}" aria-label="Date"></div>`;
   else if(o==='time')h+=`<div class="chips sm sub"><input type="time" id="addTime" value="${a.time||''}" aria-label="Time"><button type="button" class="chip" data-act="clearTime">No time</button></div>`;
@@ -1652,14 +1665,24 @@ function metaHTML(){
   else if(o==='dur')h+=`<div class="chips sm sub">${[[15,'15 min'],[30,'30 min'],[45,'45 min'],[60,'1 h'],[90,'90 min'],[120,'2 h']].map(([v,l])=>`<button type="button" class="chip ${a.dur===v?'on':''}" data-act="setDur" data-v="${v}">${l}</button>`).join('')}</div>`;
   return h;
 }
+function metaHTML(){
+  const a=U.add,td=today(),tm=addDays(td,1);
+  const chip=(act,v,on,inner)=>`<button type="button" class="chip ${on?'on':''}" data-act="${act}" data-v="${v}">${inner}</button>`;
+  let h=`${a.n>1?`<div class="chips sm"><span class="cnt2">${a.n} tasks</span></div>`:''}<div class="chips sm">${PRIS.map(([k,nm])=>chip('setPri',k,a.pri===k,esc(nm))).join('')}</div>`;
+  if(a.pri==='o')h+=`<div class="chips sm dts"><label class="dl">From<input type="date" id="addStart" value="${a.start}"></label><label class="dl">Until<input type="date" id="addEnd" value="${a.end}"></label></div>`;
+  else h+=`<div class="chips sm">${chip('setDate',td,a.date===td,'Today')}${chip('setDate',tm,a.date===tm,'Tomorrow')}${a.q?chip('setDate','',!a.date,'No date'):''}<input type="date" id="addDate" value="${a.date}" aria-label="Pick a date"></div>`;
+  h+=`<div class="chips sm"><button type="button" class="chip lnkc" data-act="moreOpt">${a.more?'Less':'More'}</button></div>`;
+  if(a.more)h+=metaMore();
+  return h;
+}
 function addSheetHTML(){
   const a=U.add,edit=!!a.id;
   return `<div class="scrim" data-act="closeSheet"></div>
   <div class="sheet" role="dialog" aria-label="${edit?'Edit task':'Add a task'}">
-    <div class="arow"><input id="addInput" class="inp" type="text" value="${esc(a.text)}" placeholder="${edit?'Title':'What needs doing? Try: dentist fri 3pm'}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" aria-label="Task"><button type="button" class="go" data-act="submit" aria-label="${edit?'Save':'Add task'}">${ico(edit?'check':'plus',22,'currentColor',2.6)}</button></div>
+    <div class="arow"><input id="addInput" class="inp" type="text" value="${esc(a.text)}" placeholder="${edit?'Title':'What needs doing?'}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" aria-label="Task"><button type="button" class="go" data-act="submit" aria-label="${edit?'Save':'Add task'}">${ico(edit?'check':'plus',22,'currentColor',2.6)}</button></div>
     <div id="addMeta">${metaHTML()}</div>
     ${edit?`<div id="addNote">${noteHTML()}</div><div id="addSteps" class="steps">${stepsHTML()}</div>`:''}
-    ${edit?`<button type="button" class="lnk" data-act="delTask">${a.confirmDel?'Tap again to drop this task':'Drop this task'}</button>`:''}
+    ${edit&&a.pri==='o'?`<button type="button" class="lnk" data-act="ogFinish">Finish for good</button>`:''}${edit?`<button type="button" class="lnk" data-act="delTask">${a.confirmDel?'Tap again to drop this task':'Drop this task'}</button>`:''}
   </div>`;
 }
 function refreshMeta(){const m=$('#addMeta');if(m)m.innerHTML=metaHTML();}
@@ -1678,7 +1701,7 @@ function submitAdd(){
   const a=U.add;const raw=($('#addInput').value||'').trim();if(!raw)return;
   if(a.id){
     const t=S.tasks.find(x=>x.id===a.id);if(!t)return;
-    const oc=t.cat;t.title=raw;t.date=a.date||(a.q?'':today());t.time=a.time||'';t.cat=a.cat;t.dur=a.dur;t.rep=a.rep||'';t.q=a.q||'';if(a.tags&&a.tags.length)t.tags=a.tags.slice();else delete t.tags;assignCol(t,a.col);learn(raw,a.cat);save();if(oc!==a.cat)logEv('recat',t,{from:cat(oc).name});U.sheet=null;render();return;
+    const oc=t.cat;t.title=raw;t.pri=a.pri;t.date=a.date||(a.q?'':today());if(a.pri==='o'){t.date='';t.start=a.start||today();t.end=(a.end&&a.end>=t.start)?a.end:t.start;}else{delete t.start;delete t.end;delete t.dayDone;}t.time=a.time||'';t.cat=a.cat;t.dur=a.dur;t.rep=a.rep||'';t.q=a.q||'';if(a.tags&&a.tags.length)t.tags=a.tags.slice();else delete t.tags;assignCol(t,a.col);learn(raw,a.cat);save();if(oc!==a.cat)logEv('recat',t,{from:cat(oc).name});U.sheet=null;render();return;
   }
   const parts=raw.split(',').map(x=>x.trim()).filter(Boolean);
   const made=[];
@@ -1690,8 +1713,9 @@ function submitAdd(){
       date=p.date||(a.over.date?a.date:today());time=p.time||(a.over.time?a.time:'');
       dur=p.dur||(a.over.dur?a.dur:(p.guess||30));cid=a.over.cat?a.cat:(p.cat||a.cat||S.last);
     }
-    const t={id:uid(),title,cat:cid,date,time,dur,done:false,moves:0,createdAt:Date.now()+i,rep:(parts.length===1?a.rep:(p.rep||(a.over.rep?a.rep:'')))||'',q:a.q||'',tags:(a.tags||[]).slice()};
+    const t={id:uid(),title,cat:cid,pri:a.pri||'g',date,time,dur,done:false,moves:0,createdAt:Date.now()+i,rep:(parts.length===1?a.rep:(p.rep||(a.over.rep?a.rep:'')))||'',q:a.q||'',tags:(a.tags||[]).slice()};
     if(!t.tags.length)delete t.tags;
+    if(a.pri==='o'){t.date='';t.start=a.start||today();t.end=(a.end&&a.end>=t.start)?a.end:t.start;}
     S.tasks.push(t);made.push(t);if(t.q)assignCol(t,'');learn(title,cid);
     if(p.dragon){S.plans[date]=Object.assign({},S.plans[date]||{},{dragonId:t.id});t.dragonSet=true;}
     logEv('added',t,{raw:part,catManual:parts.length===1?!!a.over.cat:!!a.over.cat,suggested:p.cat?cat(p.cat).name:'',batch:parts.length>1});
@@ -1718,21 +1742,24 @@ function newCatHTML(){
 /* ---------- views ---------- */
 function sortTasks(a,b){if(a.done!==b.done)return a.done?1:-1;const ta=a.time||'99:99',tb=b.time||'99:99';return ta<tb?-1:ta>tb?1:a.createdAt-b.createdAt;}
 function rowHTML(t,over,showCat){
+  const dn=t.done||(isOg(t)&&t.dayDone===today());const T=showCat==='T';
   const tier0=tierOf(t),tier=(tier0==='dragon'&&t.tags&&t.tags.length)?null:tier0,dragon=!!tier;
   let rem='';
-  if(over)rem=`due ${diffDays(today(),t.date)} ${diffDays(today(),t.date)===1?'day':'days'} ago`;
-  else if(t.moves>=2&&!t.done)rem=`moved ${t.moves} times`+(t.why?' \u00b7 '+(WHYS.find(w=>w[0]===t.why)||[0,t.why])[1].toLowerCase():'');
+  if(over&&isOg(t))rem=`ended ${diffDays(today(),t.end)} ${diffDays(today(),t.end)===1?'day':'days'} ago`;
+  else if(over)rem=`due ${diffDays(today(),t.date)} ${diffDays(today(),t.date)===1?'day':'days'} ago`;
+  else if(isOg(t)&&!dn&&t.end)rem='until '+fmtHead(t.end);
+  else if(t.moves>=2&&!dn)rem=`moved ${t.moves} times`+(t.why?' \u00b7 '+(WHYS.find(w=>w[0]===t.why)||[0,t.why])[1].toLowerCase():'');
   if(!over&&!rem&&t.q&&questOf(t.q))rem='for '+esc(questOf(t.q).title);
-  if(t.rep&&!t.done)rem=(rem?rem+' \u00b7 ':'')+'repeats '+t.rep;
+  if(t.rep&&!dn)rem=(rem?rem+' \u00b7 ':'')+'repeats '+t.rep;
   if(t.steps&&t.steps.length){const sd=t.steps.filter(x=>x.done).length;rem=(rem?rem+' \u00b7 ':'')+sd+'/'+t.steps.length+' steps';}
-  if(t.note&&!t.done)rem=(rem?rem+' \u00b7 ':'')+'note';
+  if(t.note&&!dn)rem=(rem?rem+' \u00b7 ':'')+'note';
   const ap=showCat?`<span class="tgs"><i class="ar">${esc(cat(t.cat).name.toUpperCase())}</i></span>`:'';
-  const tg=!t.done&&TAGDEF.find(d=>hasTag(t,d.id));
+  const tg=!T&&!dn&&TAGDEF.find(d=>hasTag(t,d.id));
   return `<div class="rw" data-id="${t.id}"><div class="bgl">${ico('chevr',18,'var(--glow)',2)} Tomorrow</div><div class="bgp">Drop ${ico('x',18,'var(--glow)',2)}</div>
-  <div class="row g ${t.done?'done':''} ${dragon?'dragon':''} ${tg?'tagged':''}" data-id="${t.id}" ${tg?`style="--tc:${tg.col}"`:''}>
-    <button type="button" class="cb" data-act="tick" data-id="${t.id}" aria-label="${t.done?'Mark not done':'Mark done'}: ${esc(t.title)}" aria-pressed="${t.done}"><i class="${t.done?'on':''}">${t.done?ico('check',14,'currentColor',3.2):''}</i></button>
+  <div class="row g ${dn?'done':''} ${dragon?'dragon':''} ${tg?'tagged':''}" data-id="${t.id}" ${tg?`style="--tc:${tg.col}"`:''}>
+    <button type="button" class="cb" data-act="tick" data-id="${t.id}" aria-label="${dn?'Mark not done':'Mark done'}: ${esc(t.title)}" aria-pressed="${dn}"><i class="${dn?'on':''}">${dn?ico('check',14,'currentColor',3.2):''}</i></button>
     <div class="nm" data-act="edit" data-id="${t.id}"><b>${esc(t.title)}</b>${rem?`<em>${rem}</em>`:''}</div>
-    ${dragon?`<span class="tag">${TAGS[tier]}</span>`:''}${showCat?ap:tagPills(t)}${t.time&&!t.done?`<span class="tm" data-act="edit" data-id="${t.id}">${t.time}</span>`:''}${t.done?'':`<span class="rbt"><button type="button" data-act="rowLater" data-id="${t.id}" aria-label="Move to tomorrow" title="Tomorrow">${ico('chevr',16,'currentColor',2)}</button><button type="button" data-act="rowDrop" data-id="${t.id}" aria-label="Drop" title="Drop">${ico('x',16,'currentColor',2)}</button></span>`}
+    ${dragon?`<span class="tag">${TAGS[tier]}</span>`:''}${T?(over&&!dn?'<span class="tgs"><i style="--tc:#D9694F">OVERDUE</i></span>':''):(showCat?ap:tagPills(t))}${t.time&&!dn?`<span class="tm" data-act="edit" data-id="${t.id}">${t.time}</span>`:''}${dn?'':`<span class="rbt"><button type="button" data-act="rowLater" data-id="${t.id}" aria-label="Move to tomorrow" title="Tomorrow">${ico('chevr',16,'currentColor',2)}</button><button type="button" data-act="rowDrop" data-id="${t.id}" aria-label="Drop" title="Drop">${ico('x',16,'currentColor',2)}</button></span>`}
   </div></div>`;
 }
 function banner(id,name,count,col,icon,shut){
@@ -1745,31 +1772,20 @@ function listHTML(){
   if(pq&&!pq.done){h+=`<button type="button" class="nrow prow" data-act="openQuest" data-id="${pq.id}">${ico(pq.icon,18,'var(--brass-l)',1.7)}<span>${esc(pq.title)}</span><small>${pq.due?esc(shortDue(pq.due)):'Campaign'}</small>${ico('chevr',16,'var(--dim)',2)}</button>`;}
   const tn=(plan().notes||[]);
   if(tn.length)h+=`<button type="button" class="nrow" data-act="notesOpen">${ico('pen',18,'var(--brass-l)',1.7)}<span>Chamber note from ${z2(new Date(tn[tn.length-1].at).getHours())}:${z2(new Date(tn[tn.length-1].at).getMinutes())}</span>${ico('chevr',16,'var(--dim)',2)}</button>`;
-  const lv=S.settings.lview==='area'?'area':'weight';
-  const sw=`<div class="lsw"><button type="button" class="lsb" data-act="lview" data-v="${lv==='weight'?'area':'weight'}" aria-label="Switch list view. Now grouped by ${lv}">${lv==='weight'?'BY WEIGHT':'BY AREA'}${ico('chev',12,'currentColor',2.2)}</button></div>`;
-  if(lv==='weight'){
-    const all=c.over.concat(c.tt);
-    const wg=t=>t.done?'done':hasTag(t,'shadow')?'shadow':hasTag(t,'sworn')?'sworn':(hasTag(t,'cobweb')||hasTag(t,'nibble'))?'sweep':'plain';
-    const G=[['shadow','Gauntlets','Face these first','flame','#B39BE0'],['sworn','Sworn Dates','Must be done by a date','flag','#F0803F'],['plain','The rest','','list','#B79A63'],['sweep','Cobwebs and Nibbles','One sweep','easy','#9DB6C8'],['done','Done','','check','#7C7A6E']];
-    let w=sw;
-    G.forEach(([g,nm,sub,ic,col])=>{const ts=all.filter(t=>wg(t)===g).sort(sortTasks);if(!ts.length)return;
-      w+=`<section class="cat">${g==='done'?'':`<button type="button" class="bplus bw" data-act="addW" data-v="${g}" aria-label="Add to ${nm}">${ico('plus',18,'var(--bone)',2.2)}</button>`}<div class="wbn ${g==='done'?'':'hp'}" style="--tc:${col}">${ico(ic,20,col,1.7)}<b>${nm}</b>${sub?`<i>${sub}</i>`:''}</div>${ts.map(t=>rowHTML(t,t.date<c.td&&!t.done,true)).join('')}</section>`;});
-    if(w===sw)w+='<div class="empty">Nothing on the scroll for today.<br>Tap the red button to add something.</div>';
-    return h+w+(S.sample?'<p class="note">These are sample tasks so you can try things. Swipe a task right to move it to tomorrow, left to drop it, tap it to edit. Clear them in the menu.</p>':'');
-  }
-  h+=sw;
-  if(c.over.length){
-    h+=`<section class="cat ${S.shut.__over?'shut':''}">${banner('__over','Overdue',c.over.length,'#D9694F','rest',S.shut.__over)}${c.over.sort(sortTasks).map(t=>rowHTML(t,true)).join('')}</section>`;
-  }
-  const openIn=k=>c.tt.filter(t=>t.cat===k.id&&!t.done).length;
-  const cats=S.cats.slice().sort((p,q)=>openIn(q)-openIn(p)||p.name.localeCompare(q.name));
-  for(const k of cats){
-    const ts=c.tt.filter(t=>t.cat===k.id).sort(sortTasks);if(!ts.length)continue;
-    h+=`<section class="cat ${S.shut[k.id]?'shut':''}">${banner(k.id,k.name,ts.length,PAL[k.pal%PAL.length][1],iconOf(k),S.shut[k.id])}${ts.map(t=>rowHTML(t,false)).join('')}</section>`;
-  }
-  if(!h)h='<div class="empty">Nothing on the scroll for today.<br>Tap the red button to add something.</div>';
-  if(S.sample)h+='<p class="note">These are sample tasks so you can try things. Swipe a task right to move it to tomorrow, left to drop it, tap it to edit. Clear them in the menu.</p>';
-  return h;
+  const td=c.td;
+  const isOver=t=>isOg(t)?ogState(t,td)==='exp':(!!t.date&&t.date<td&&!t.done);
+  const items=c.over.concat(c.tt).concat(c.og.filter(t=>ogState(t,td)!=='exp'));
+  const fin=S.tasks.filter(t=>isOg(t)&&t.done&&t.doneAt&&ymd(new Date(t.doneAt))===td);
+  const dd=t=>t.done||(isOg(t)&&t.dayDone===td);
+  const srt=(p,q)=>(dd(p)?1:0)-(dd(q)?1:0)||sortTasks({done:false,time:p.time,createdAt:p.createdAt},{done:false,time:q.time,createdAt:q.createdAt});
+  let w='';
+  PRIS.forEach(([k,nm,ic,col])=>{
+    const ts=items.filter(t=>!t.done&&priOf(t)===k).sort(srt);
+    w+=`<section class="cat"><button type="button" class="bplus bw" data-act="addW" data-v="${k}" aria-label="Add to ${nm}">${ico('plus',18,'var(--bone)',2.2)}</button><div class="wbn hp" style="--tc:${col}">${ico(ic,20,col,1.7)}<b>${nm}</b></div>${ts.map(t=>rowHTML(t,isOver(t),'T')).join('')}</section>`;
+  });
+  const dl=items.filter(t=>t.done).concat(fin).sort(sortTasks);
+  if(dl.length)w+=`<section class="cat"><div class="wbn" style="--tc:#7C7A6E">${ico('check',20,'#7C7A6E',1.7)}<b>Done</b></div>${dl.map(t=>rowHTML(t,false,'T')).join('')}</section>`;
+  return h+w+(S.sample?'<p class="note">These are sample tasks so you can try things. Tap a task to edit it. Clear them in the menu.</p>':'');
 }
 const HS=6,HE=24,PH=56;
 function roadHTML(){
@@ -1928,7 +1944,10 @@ document.addEventListener('click',e=>{
     case 'tick':tick(id);break;
     case 'edit':openAdd(id);break;
     case 'add':U.placing=null;openAdd(null);break;
-    case 'addW':U.placing=null;openAdd(null);U.add.tags=({shadow:['shadow'],sworn:['sworn'],sweep:['cobweb']})[v]||[];refreshMeta();break;
+    case 'addW':U.placing=null;openAdd(null);U.add.pri=v;refreshMeta();break;
+    case 'setPri':U.add.pri=v;if(v!=='o'&&!U.add.date)U.add.date=today();refreshMeta();break;
+    case 'moreOpt':U.add.more=!U.add.more;U.add.open=null;refreshMeta();break;
+    case 'ogFinish':{const t=curTask();if(t){t.done=true;t.doneAt=Date.now();save();logEv('done',t,{ageDays:0});U.sheet=null;render();}break;}
     case 'addIn':U.placing=null;openAdd(null);U.add.cat=v;U.add.over.cat=true;refreshMeta();break;
     case 'shut':S.shut[v]=!S.shut[v];save();renderMain();break;
     case 'view':U.view=v;U.placing=null;U.scrollRoad=v==='road';render();break;
@@ -1979,6 +1998,8 @@ document.addEventListener('input',e=>{
   else if(t.classList&&t.classList.contains('stin')&&t.id!=='stNew'){const k=curTask();if(k&&k.steps&&k.steps[+t.dataset.i]){k.steps[+t.dataset.i].t=t.value;save();}}
   else if(t.id==='addDate'){U.add.date=t.value;U.add.over.date=true;}
   else if(t.id==='addTime'){U.add.time=t.value;U.add.over.time=true;}
+  else if(t.id==='addStart'){U.add.start=t.value;if(U.add.end&&U.add.end<t.value)U.add.end=t.value;}
+  else if(t.id==='addEnd'){U.add.end=t.value;}
   else if(t.id==='focusTxt'&&U.council)U.council.focus=t.value;
   else if(t.id==='ncName'&&U.nc)U.nc.name=t.value;
   else extInput(t);
