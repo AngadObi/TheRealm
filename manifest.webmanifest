@@ -1,13 +1,12 @@
 {
  "name": "The Realm",
  "short_name": "The Realm",
- "description": "A task manager for one knight and his lord.",
+ "description": "A hall of campaigns for one knight and his lord.",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
- "orientation": "portrait",
- "background_color": "#070504",
- "theme_color": "#070504",
+ "background_color": "#D9DFDB",
+ "theme_color": "#D9DFDB",
  "icons": [
   {
    "src": "icon-192.png",

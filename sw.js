@@ -1,17 +1,13 @@
-const V='realm-1797233807';
-const SHELL=['./','./index.html','./manifest.webmanifest','./sync.js','./firebase-config.js','./icon-192.png','./icon-512.png'];
-self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL.concat(KN()))).then(()=>self.skipWaiting()));});
-function KN(){const a=[];for(let i=1;i<=10;i++){a.push('./knight/n'+i+'.png','./knight/l'+i+'.png');}return a;}
-self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));});
+const V='realm-hall-500';
+const SHELL=['./','./index.html','./manifest.webmanifest','./sync.js','./firebase-config.js','./icon-192.png','./app/style.css','./app/data.js','./app/lines.js','./app/hall.js','./app/app.js',
+'./app/fonts/grenze-gotisch-latin-wght-normal.woff2','./app/fonts/grenze-latin-500-normal.woff2','./app/fonts/grenze-latin-600-normal.woff2'].concat([1,2,3,4,5,6,7,8,9,10].map(i=>'./app/reg/'+i+'.webp'));
+self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()));});
+/* only ever clears this app's own old caches: other apps live on the same address */
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('realm-')&&x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{
-  const r=e.request;if(r.method!=='GET')return;
-  const u=new URL(r.url);
-  if(u.hostname.endsWith('firestore.googleapis.com')||u.hostname.includes('googleapis.com')&&u.pathname.includes('identitytoolkit')||u.hostname==='securetoken.googleapis.com')return;
-  if(u.origin===location.origin&&!u.pathname.includes('/knight/')){
-    e.respondWith(fetch(r,{cache:'no-cache'}).then(res=>{if(res&&res.ok){const c=res.clone();caches.open(V).then(x=>x.put(r,c));}return res;}).catch(()=>caches.match(r).then(h=>h||caches.match('./index.html'))));return;
-  }
-  e.respondWith(caches.match(r).then(hit=>{
-    const net=fetch(r).then(res=>{if(res&&res.ok&&(u.origin===location.origin||u.hostname.includes('gstatic.com')||u.hostname.includes('googleapis.com')||u.hostname.includes('fonts'))){const c=res.clone();caches.open(V).then(x=>x.put(r,c));}return res;}).catch(()=>hit);
-    return hit||net;
-  }));
+  const r=e.request,u=new URL(r.url);if(r.method!=='GET')return;
+  const here=u.origin===location.origin,sdk=u.hostname==='www.gstatic.com';if((!here&&!sdk)||u.pathname.includes('/classic/'))return;
+  const keep=res=>{if(res&&(res.ok||res.type==='opaque')){const c=res.clone();e.waitUntil(caches.open(V).then(x=>x.put(r,c)));}return res;};
+  if(sdk||/\.(webp|woff2|png)$/.test(u.pathname)){e.respondWith(caches.match(r).then(h=>h||fetch(r).then(keep)));return;}
+  e.respondWith(fetch(r,{cache:'no-cache'}).then(keep).catch(()=>caches.match(r,{ignoreSearch:true}).then(h=>h||(r.mode==='navigate'?caches.match('./index.html'):Response.error()))));
 });

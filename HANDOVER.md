@@ -1,5 +1,7 @@
 # The Realm: handover
 
+> 28 Dec 2026: since version 5.0 the app is a campaigns-only hall in `app/`. Everything below describes the old Realm, now in `classic/`. See README.md.
+
 Solo task manager PWA with the knight Sir Reg. Full notes live in two Claude docs:
 
 - Handover: https://claude.ai/artifact/AihgrLrm6RdBLs8Bp1FhAw
