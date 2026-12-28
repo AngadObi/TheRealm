@@ -58,7 +58,7 @@ svg{display:block}
 .ttl{flex:1}#board h1{font-size:clamp(44px,6.4vw,78px);overflow-wrap:break-word}.ttl p{margin-top:6px;max-width:68ch;overflow-wrap:anywhere}
 .back{margin-left:-12px}.back svg{transform:scaleX(-1)}
 .hem{position:absolute;left:0;right:0;bottom:-11px;width:100%;height:14px;pointer-events:none}
-nav{position:relative;display:flex;gap:14px;overflow-x:auto;scrollbar-width:none;padding:0 var(--page) 8px}nav::-webkit-scrollbar{display:none}
+nav{position:relative;z-index:0;display:flex;gap:14px;overflow-x:auto;scrollbar-width:none;padding:0 var(--page) 8px}nav::-webkit-scrollbar{display:none}
 nav button{position:relative;flex:0 0 auto;min-width:138px;max-width:230px;height:80px;padding:0 18px 20px;text-align:center;color:var(--bone)}
 nav button[aria-current=true]{color:var(--ink);height:94px;font-size:21px}
 nav button.hot{color:var(--ink)}nav button.hot path{fill:#F0C46C;fill-opacity:1}
