@@ -59,7 +59,7 @@ function layout() {
   for (let i = 0; i < 70; i++) step(false);
   draw();
 }
-const label = (b) => b.btn.setAttribute('aria-label', b.awake ? `Open ${b.name}. Next: ${b.next}` : `Wake ${b.name}`);
+const label = (b) => b.btn.setAttribute('aria-label', b.awake ? `Open ${b.name}` + (phone ? `. Next: ${b.next}` : '') : `Wake ${b.name}`);
 const vis = (b) => ROLL + (L - ROLL) * b.d;
 
 /* a wall somebody has lived with: uneven courses, old nail holes, window light, and the
@@ -122,11 +122,8 @@ function paint(b) {
   lines.forEach((l, i) => g.fillText(l, W / 2, y + i * lh)); const top = 24 + Math.max(2, lines.length) * lh + 6;
   // a darned patch: these have been up a while
   const r = rnd(b.name.length * 991 + 7); if (L > 280) { g.save(); g.translate(r() < .5 ? 21 : W - 21, top + 16 + r() * 8); g.rotate((r() - .5) * .3); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(-11, -11, 22, 22); g.strokeStyle = b.fg; g.globalAlpha = .75; g.lineWidth = 1.800; g.setLineDash([3.500, 3.500]); g.strokeRect(-11, -11, 22, 22); g.restore(); }
-  // next step
-  const ts = 19; g.font = `600 ${ts}px Grenze, Georgia, serif`; const tl = b.awake || b.d > .5 ? wrapText(g, b.next, W - 36, 3) : [''];
-  const base = L - 84 - (tl.length - 1) * ts * 1.180; tl.forEach((l, i) => g.fillText(l, W / 2, base + i * ts * 1.180));
-  // emblem takes whatever room is left
-  const room = base - ts - top, k = Math.min(1, (room - 14) / 128, Math.max(.44, (L - 268) / 128)); if (k > .3) emblem(g, b.icon, W / 2, top + room / 2, k, b.fg);
+  // emblem, on the same height and in the same size on every banner. No next step here: the board has it
+  const a = 124, z = L - 80, k = Math.min(1.200, (z - a - 18) / 128); if (k > .3) emblem(g, b.icon, W / 2, (a + z) / 2, k, b.fg);
   // cobweb, only while it sleeps
   if (!b.awake) web(g, W - 5, 4, 1);
   upTex(b);
