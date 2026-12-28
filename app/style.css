@@ -63,6 +63,7 @@ nav button{position:relative;flex:0 0 auto;min-width:138px;max-width:230px;heigh
 nav button[aria-current=true]{color:var(--ink);height:94px;font-size:21px}
 nav button.hot{color:var(--ink)}nav button.hot path{fill:#F0C46C;fill-opacity:1}
 nav svg{position:absolute;inset:0;width:100%;height:100%}nav b{position:relative;display:block;font-weight:600;line-height:1.1;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+nav button{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}nav .lift{z-index:2;filter:drop-shadow(0 8px 0 rgba(26,21,17,.16))}
 nav .tnew{min-width:58px;width:58px;padding:0 0 20px;color:var(--ink)}nav .tnew svg{position:static;width:24px;height:24px;margin:auto}
 .tline{display:flex;gap:4px 24px;align-items:center;justify-content:space-between;padding:4px var(--page) 0}.tline p{max-width:68ch;overflow-wrap:anywhere}
 #cols{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:26px;padding:16px var(--page) calc(90px + var(--sb));align-items:start}
