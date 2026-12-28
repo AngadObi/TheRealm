@@ -1,6 +1,6 @@
 /* The Realm, campaigns edition: the ledge with Sir Reg, the boards, cards, notes and menu. */
 'use strict';
-const VERSION='5.0';
+const VERSION='5.1';
 const calmly=matchMedia('(prefers-reduced-motion: reduce)');
 const wide=()=>innerWidth>860;
 const mk=(tag,cls,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e;};
@@ -37,9 +37,12 @@ const dismissed=new Set();
 function usual(){
   const td=today(),qs=flying();
   if(!qs.length){
-    const out=window.realmSync&&!realmSync.user()&&!S.quests.some(mine);
-    speak(out?['If your campaigns live on another device, sign in and I shall fetch them.',5]:regLine('none'),out?[['Sign in',()=>realmSync.signIn()],['Start fresh',newCampaign]]:[['Hang a campaign',newCampaign]]);return;
+    if(syncState==='wait'){speak(['I am waiting for your laptop. Open the Realm there, and I shall bring everything over.',5]);return;}
+    const out=syncState==='out'&&!S.quests.some(mine);
+    speak(out?['If your campaigns live on another device, sign in and I shall fetch them.',5]:regLine('none'),out?[['Sign in',doSignIn],['Start fresh',newCampaign]]:[['Hang a campaign',newCampaign]]);return;
   }
+  if(syncState==='out'&&!dismissed.has('out')){speak(['You are signed out on this device. What you do here stays here until you sign in.',4],[['Sign in',doSignIn],['Not now',()=>{dismissed.add('out');usual();}]]);return;}
+  if(syncState==='wait'&&!dismissed.has('wait')){speak(['I am waiting for your laptop. Open the Realm there, and I shall bring its version over.',5],[['Fine',()=>{dismissed.add('wait');usual();},'line']]);return;}
   const j=(S.jots||[]).find(x=>!dismissed.has(x.id));if(j){askWhere(j,'jot');return;}
   const dated=S.tasks.filter(t=>t.q&&t.date&&!t.done&&!dismissed.has(t.id+t.date)&&qs.some(q=>q.id===t.q)).sort((a,b)=>a.date<b.date?-1:1);
   const pick=dated.find(t=>t.date===td)||dated.find(t=>t.date<td)||dated.find(t=>t.date===addDays(td,1));
@@ -201,7 +204,7 @@ function openSheet(name,html,fresh){
   else sheet.scrollTop=was===name?sc:0;
 }
 function shutSheet(){sheetId=null;veil.classList.remove('on');sheet.classList.remove('on');sheet.inert=true;board.inert=!V.q;$('#hall').inert=!!V.q;if(V.q)glide();else Hall.sync();const b=sheetBack;sheetBack=null;if(b&&b.isConnected&&b!==document.body)b.focus({preventScroll:true});}
-veil.onclick=()=>{if(sheetId!=='conflict')back();};
+veil.onclick=()=>{back();};
 const field=(l,h)=>`<label class="fd"><span>${l}</span>${h}</label>`,group=(l,h)=>`<div class="fd"><span>${l}</span>${h}</div>`;
 const chip=(a,id,on,l)=>`<button class="chip" data-a="${a}" data-id="${esc(id)}" aria-pressed="${!!on}">${l}</button>`;
 
@@ -249,8 +252,8 @@ const sheetTopic=()=>{const q=curQ();return q&&sheetId&&sheetId.startsWith('topi
 
 /* menu, dates, finished, backups, conflict */
 function menu(){
-  const st=window.realmSync?realmSync.status():'not set up',on=window.realmSync&&realmSync.user(),row=(a,t,s)=>`<button data-a="${a}"><b>${t}</b><span>${s}</span></button>`;
-  openSheet('menu',`<h2>Behind the wall</h2><div class="rows">${row('dates','What has a date','Cards and deadlines, soonest first')}${row('won','Finished campaigns','Banners that came down with honours')}${row(on?'syncNow':'signIn','Sync across devices',esc(memOnly?'This browser is not saving. Check its storage settings':syncHold?'Paused until you choose a version':cap(st)))}${row('backups','Backups','Go back to an earlier copy')}${row('mute','Sir Reg speaks',S.settings.mute?'No. He only points':'Yes. Try to stop him')}<a href="classic/"><b>The old Realm</b><span>Your old to-dos, ideas, calendar and plans, as you left them</span></a>${on?row('signOut','Sign out',esc(realmSync.user().email||'')):''}</div><p class="ver">The Realm ${VERSION}</p>`);
+  const on=!!login&&syncState!=='out',row=(a,t,s)=>`<button data-a="${a}"><b>${t}</b><span>${s}</span></button>`;
+  openSheet('menu',`<h2>Behind the wall</h2><div class="rows">${row('dates','What has a date','Cards and deadlines, soonest first')}${row('won','Finished campaigns','Banners that came down with honours')}${row(on?'syncNow':'signIn','Sync across devices','<i id="syncLine">'+esc(memOnly?'This browser is not saving. Check its storage settings':syncText())+'</i>')}${row('backups','Backups','Go back to an earlier copy')}${row('mute','Sir Reg speaks',S.settings.mute?'No. He only points':'Yes. Try to stop him')}<a href="classic/"><b>The old Realm</b><span>Your old to-dos, ideas, calendar and plans, as you left them</span></a>${on?row('signOut','Sign out',esc(login.email||'')):''}</div><p class="ver">The Realm ${VERSION}</p>`);
 }
 function datesSheet(){
   const td=today(),a=[];flying().forEach(q=>{if(q.due)a.push({d:q.due,t:q.title,s:'Deadline',q:q.id});});S.tasks.forEach(t=>{const q=t.q&&!t.done&&t.date&&questOf(t.q);if(q&&!q.done&&mine(q))a.push({d:t.date,t:t.title,s:q.title,c:t.id,q:q.id});});a.sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:0);
@@ -264,8 +267,16 @@ async function backupsSheet(sure){
   const row=(b,k)=>{let n='';try{n=cnt(JSON.parse(b.json));}catch(e){n='Unreadable';}return `<button data-a="restore" data-id="${k}"><b>${sure===k?'Tap again to go back to this':esc(b.first?'Before the banner hall':fmtAt(b.at))}</b><span>${esc((b.first?'':cap(b.why||'')+'. ')+n)}</span></button>`;};
   openSheet('backups',`<h2>Backups</h2><p>Going back replaces what is here and in the cloud. The current version is saved first, so you can undo it from this same list.</p><h3>On this device</h3><div class="rows">${bks.loc.map((b,i)=>row(b,'l'+i)).join('')||'<p class="none">None yet.</p>'}</div><h3>In the cloud</h3><div class="rows">${bks.cloud?bks.cloud.map((b,i)=>row(b,'c'+i)).join('')||`<p class="none">${DB?'None yet.':'Sign in to see these.'}</p>`:'<p class="none">Fetching them.</p>'}</div><h3>Last resort</h3><div class="rows"><button data-a="rebuild"><b>Rebuild from history</b><span>Bring back cards from the activity log. Nothing here is removed</span></button></div>`);
 }
-let clash=null;
-ui.conflict=c=>{clash=c;const show=()=>openSheet('conflict',`<h2>Two versions found</h2><p>This device and the cloud have both changed. Nothing has been overwritten, and sync waits until you choose. Whatever you do not keep is saved as a backup.</p><div class="rows"><button data-a="cMerge"><b>Combine both</b><span>Best choice if you are unsure</span></button><button data-a="cLocal"><b>Keep this device</b><span>${esc(cnt(S))}</span></button><button data-a="cCloud"><b>Use the cloud version</b><span>${esc(cnt(c.rem))}${c.at?', from '+esc(fmtAt(c.at)):''}</span></button><button data-a="cLater"><b>Decide later</b><span>Sync stays paused</span></button></div>`);if(sheetId)back(1,show);else show();};
+async function doSignIn(){const m=await signIn();if(m)toast(m);else if(login){toast('Signed in. This device stays signed in.');if(sheetId==='menu')menu();}}
+/* the sync engine reports here. Only being signed out, waiting or stuck shows on the hall: a dot on the menu button */
+ui.sync=turned=>{
+  const l=$('#syncLine');if(l)l.textContent=memOnly?'This browser is not saving. Check its storage settings':syncText();
+  $('#tray>.ib').classList.toggle('dot',/out|wait|error/.test(syncState));
+  if(turned&&/out|wait|ok/.test(syncState)&&!stack.length&&!typing()&&spoke!==syncState&&(spoke||syncState!=='ok')){spoke=syncState;usual();}
+};
+let spoke='',keyed=0;
+addEventListener('input',()=>{keyed=Date.now();},true);
+ui.busy=()=>!!(kd&&kd.on)||(typing()&&Date.now()-keyed<4000);
 
 /* ---------- notes (same notes, categories and marks as before) ---------- */
 function notesOf(q){if(!q.notes)q.notes=[];if(q.note!==undefined){if(String(q.note).trim())q.notes.push({id:uid(),title:'Notes',body:q.note,cat:'',pin:false,created:q.created||Date.now(),at:Date.now()});delete q.note;save();}return q.notes;}
@@ -320,7 +331,7 @@ const A={
   dye:i=>{if(sheetId==='new'){readNew();draft.dye=+i;drawNew();}else{curQ().dye=+i;save();drawBoard();editCampaign();}},icon:k=>{if(sheetId==='new'){readNew();draft.icon=k;drawNew();}else{curQ().icon=k;save();editCampaign();}},
   qNoDue:()=>{curQ().due='';go(editCampaign);},
   qSleep:()=>{const q=curQ(),up=asleep(q);back(2,()=>rollCampaign(q.id,up));},
-  qFinish:()=>{const q=curQ();back(2,()=>{q.done=true;q.doneAt=Date.now();save();Hall.letFall(q.id);speak(regLine('finished',{c:q.title}),[['Undo',()=>{q.done=false;delete q.doneAt;touch(q);save();Hall.hung(q.id);usual();},'line']],14000);});},
+  qFinish:()=>{const id=curQ().id;back(2,()=>{const q=questOf(id);if(!q)return;q.done=true;q.doneAt=Date.now();save();Hall.letFall(q.id);speak(regLine('finished',{c:q.title}),[['Undo',()=>{const q=questOf(id);if(!q)return;q.done=false;delete q.doneAt;touch(q);save();Hall.hung(q.id);usual();},'line']],14000);});},
   qReopen:()=>{const q=curQ();q.done=false;delete q.doneAt;touch(q);save();back(stack.length,()=>{Hall.hung(q.id);said('hung',{c:q.title});});},
   qDrop:()=>{const q=curQ();if(!draft||draft.sure!==q.id){draft={sure:q.id};editCampaign();return;}localBk('before deleting '+q.title);const i=S.quests.indexOf(q),cards=S.tasks.filter(t=>t.q===q.id);S.quests.splice(i,1);S.tasks=S.tasks.filter(t=>t.q!==q.id);save();back(stack.length,()=>{Hall.sync(true);usual();toast(q.title+' is gone.',()=>{S.quests.splice(i,0,q);S.tasks.push(...cards);touch(q);save();Hall.sync(true);usual();});});},
   tTpl:k=>{draft.tpl=k;sheet.querySelectorAll('[data-a=tTpl]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===k));},
@@ -330,20 +341,18 @@ const A={
   tDrop:()=>{const q=curQ(),tp=sheetTopic();if(!draft||draft.sure!==tp.id){draft={sure:tp.id};topicSheet(tp);return;}const lo=looseOf(q);tpTasks(q,tp).forEach(t=>{t.topic=lo.id;t.col=t.done?doneCol(lo):startCol(lo);t.ord=endOrd(q,t.col,t,lo);});q.topics=q.topics.filter(x=>x!==tp);V.tab=lo.id;touch(q);save();back();},
   dates:datesSheet,won:wonSheet,backups:()=>{bks=null;backupsSheet();},
   goDate:(id,b)=>{const qid=b.dataset.q;back(stack.length,()=>{const t=id&&taskOf(id);if(t)goCard(t);else openCampaign(qid);});},openWon:id=>back(stack.length,()=>openCampaign(id)),
-  signIn:()=>{if(window.realmSync)realmSync.signIn();},signOut:()=>realmSync.signOut(),syncNow:async()=>{await reconcile('edit');if(!syncHold)toast('Everything is in step.');},
+  signIn:doSignIn,signOut:()=>{if(!draft||draft.sure!=='out'){draft={sure:'out'};toast('Tap Sign out again to stop syncing on this device.');return;}draft=null;signOut();menu();},syncNow:async()=>{await syncNow();toast(syncText()+'.');},
   mute:()=>{S.settings.mute=!S.settings.mute;save();menu();usual();},
   restore:async(k)=>{const b=(k[0]==='l'?bks.loc:bks.cloud)[+k.slice(1)];if(!b)return;if(bks.sure!==k){bks.sure=k;backupsSheet(k);return;}try{await restoreBk(b);bks=null;back(stack.length,()=>{Hall.sync(true);usual();toast('Restored.');});}catch(e){toast('That copy could not be read. Nothing was changed.');}},
   rebuild:async()=>{if(!DB){toast('Sign in to sync first.');return;}toast('Reading the log.');try{const all=await DB.collection('log').get(),ev=[];all.forEach(d=>ev.push(d.data()));const have=S.tasks.filter(t=>!t.s),fresh=replayLog(ev).filter(t=>t.board&&!t.done&&!have.some(x=>x.title===t.title));if(!fresh.length){toast('Nothing is missing. The log and the hall agree.');return;}rebuildFrom(fresh);back(stack.length,()=>{Hall.sync(true);usual();toast('Cards are back, in a campaign called Recovered.');});}catch(e){toast('The log could not be read. Check that you are online.');}},
-  cMerge:()=>settleClash('merge'),cLocal:()=>settleClash('local'),cCloud:()=>settleClash('cloud'),cLater:()=>back(),
   nNew:()=>{const q=curQ(),n={id:uid(),title:'',body:'',cat:V.nf||'',pin:false,created:Date.now(),at:Date.now()};notesOf(q).push(n);save();openNote(n.id,true);},nOpen:id=>openNote(id),
   nEdit:()=>{const n=curNote();if(V.edit){n.title=(n.title||'').trim();n.body=(n.body||'').replace(/\s+$/,'');touch(curQ());save();}V.edit=!V.edit;drawBoard();const i=$('#nB');if(i){grow(i);i.focus();}},
-  nPin:()=>{const n=curNote();n.pin=!n.pin;save();drawBoard();},nDrop:()=>{const q=curQ(),n=curNote();q.notes=q.notes.filter(x=>x!==n);save();back(1,()=>toast('Note deleted.',()=>{q.notes.push(n);save();if(V.q)drawBoard();}));},
+  nPin:()=>{const n=curNote();n.pin=!n.pin;save();drawBoard();},nDrop:()=>{const q=curQ(),n=curNote();q.notes=q.notes.filter(x=>x!==n);save();back(1,()=>toast('Note deleted.',()=>{const w=questOf(q.id);if(!w)return;notesOf(w).push(n);save();if(V.q)drawBoard();}));},
   nFilter:id=>{V.nf=id;drawBoard();},nCat:id=>{curNote().cat=id;save();const b=$('#nB'),v=b&&b.selectionStart;drawBoard();if($('#nB')){grow($('#nB'));if(v!=null)$('#nB').setSelectionRange(v,v);}},nCats:catsSheet,
   ncDel:i=>{const q=curQ(),[c]=ncatsOf(q).splice(i,1);notesOf(q).forEach(n=>{if(n.cat===c.id)n.cat='';});if(V.nf===c.id)V.nf='';save();catsSheet();},
   nTick:i=>{const n=curNote();setLine(n,+i,l=>l.replace(/\[( |x|X)\]/,(m,c)=>c===' '?'[x]':'[ ]'));save();drawBoard();},
-  nBoard:i=>{const q=curQ(),n=curNote(),old=n.body,m=(n.body.split('\n')[i]||'').trim().match(/^(?:[-*]\s+)?\[ \]\s*(.*)$/);if(!m||!m[1].trim())return;const t=newCard(q,looseOf(q),m[1].trim());setLine(n,+i,l=>l.replace('[ ]','[>]'));touch(q);save();logEv('added',t,{viaNote:true});drawBoard();toast('Sent to Loose ends.',()=>{S.tasks=S.tasks.filter(x=>x.id!==t.id);n.body=old;save();if(V.q)drawBoard();});}
+  nBoard:i=>{const q=curQ(),n=curNote(),old=n.body,m=(n.body.split('\n')[i]||'').trim().match(/^(?:[-*]\s+)?\[ \]\s*(.*)$/);if(!m||!m[1].trim())return;const t=newCard(q,looseOf(q),m[1].trim());setLine(n,+i,l=>l.replace('[ ]','[>]'));touch(q);save();logEv('added',t,{viaNote:true});drawBoard();toast('Sent to Loose ends.',()=>{S.tasks=S.tasks.filter(x=>x.id!==t.id);const w=questOf(q.id),m=w&&notesOf(w).find(x=>x.id===n.id);if(m)m.body=old;save();if(V.q)drawBoard();});}
 };
-async function settleClash(k){const c=clash;clash=null;if(!c)return;back(1,async()=>{await resolveConflict(k,c.rem);Hall.sync(true);usual();toast('Settled. The other version is in Backups.');});}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;if(Date.now()<hush&&b.closest('.card')){e.preventDefault();return;}const f=A[b.dataset.a];if(f)f(b.dataset.id,b);});
 function readNew(){draft.title=$('#nTitle').value;draft.topics=$('#nTopics').value;draft.desc=$('#nDesc').value;draft.due=$('#nDue').value;}
 document.addEventListener('submit',e=>{
@@ -372,7 +381,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{const i=e.target,t=sheetCard(),q=curQ();if(i.id==='cDate'&&t){t.date=i.value||'';if(!t.date)t.time='';touch(questOf(t.q));save();cardSheet(t.id);}else if(i.id==='qDue'&&q){q.due=i.value||'';touch(q);save();editCampaign();}});
 addEventListener('keydown',e=>{
-  if(e.key==='Escape'){if(kd&&kd.on){dragEnd(false);return;}if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('.addf')){V.add=null;drawBoard();return;}if(typing()&&!sheetId&&!stack.length){document.activeElement.blur();return;}if(sheetId!=='conflict')back();return;}
+  if(e.key==='Escape'){if(kd&&kd.on){dragEnd(false);return;}if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('.addf')){V.add=null;drawBoard();return;}if(typing()&&!sheetId&&!stack.length){document.activeElement.blur();return;}back();return;}
   if(e.key==='Enter'&&e.target.id==='cTitle'){e.preventDefault();e.target.blur();}
   if(typing()||e.metaKey||e.ctrlKey||e.altKey)return;if(e.key.toLowerCase()==='n'&&!stack.length){e.preventDefault();$('#jot').focus();}
 });
@@ -380,9 +389,12 @@ addEventListener('keydown',e=>{
 /* ---------- when data arrives from another device ---------- */
 let later=false;
 ui.changed=()=>{
+  /* a note being written takes in lines that arrived from the other device */
+  const a=document.activeElement,fresh=a&&(a.id==='nB'?(curNote()||{}).body:a.id==='cNote'&&sheetCard()?sheetCard().note:undefined);if(fresh!==undefined&&fresh!==a.value){const p=a.selectionStart;a.value=fresh;a.setSelectionRange(p,p);}
   if(typing()||(kd&&kd.on)){later=true;return;}later=false;
   if(V.q&&!curQ()){back(stack.length,()=>{Hall.sync(true);usual();});return;}
   if(V.q){const n=V.note&&!curNote();if(n)V.note=null;if(!sheetId)drawBoard();}else{Hall.sync();if(!sheetId)usual();}
 };
 document.addEventListener('focusout',()=>{if(later)setTimeout(()=>{if(!typing())ui.changed();},50);});
 usual();
+startSync();

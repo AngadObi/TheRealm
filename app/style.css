@@ -39,6 +39,7 @@ svg{display:block}
 #tray,#say button,.poke{pointer-events:auto}
 #tray{display:flex;gap:10px;align-items:center;margin-bottom:28px;max-width:520px}
 #tray>.ib{width:58px;height:58px;background:var(--wall);box-shadow:inset 0 0 0 3px var(--ink)}
+#tray>.ib{position:relative}.dot::after{content:"";position:absolute;right:-6px;top:-6px;width:16px;height:16px;border-radius:50%;background:#F0C46C;box-shadow:0 0 0 3px var(--ink)}#syncLine{font-style:normal}
 #log{flex:1;height:58px;background:var(--ink)}
 #log input{width:100%;height:100%;padding:0 22px;border:0;border-radius:0;background:none;color:var(--bone);font-size:21px;outline-offset:-6px}#log input:focus-visible{outline-color:#F0C46C}
 #log input::placeholder{color:#CFC7B4;opacity:1}

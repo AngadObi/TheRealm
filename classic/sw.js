@@ -1,5 +1,5 @@
-const V='realmclassic-1';
-const SHELL=['./','./index.html','./sync.js','./firebase-config.js','./icon-192.png','./icon-512.png'];
+const V='realmclassic-2';
+const SHELL=['./','./index.html','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL.concat(KN()))).then(()=>self.skipWaiting()));});
 function KN(){const a=[];for(let i=1;i<=10;i++){a.push('./knight/n'+i+'.png','./knight/l'+i+'.png');}return a;}
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('realmclassic-')&&x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));});

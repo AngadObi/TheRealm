@@ -14,7 +14,7 @@ const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MON=['Jan','Feb','Mar','Ap
 const fmtDay=s=>{const d=new Date(s+'T12:00:00');return DOW[d.getDay()]+' '+d.getDate()+' '+MON[d.getMonth()]+(d.getFullYear()!==new Date().getFullYear()?' '+d.getFullYear():'');};
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-3);
 /* the screens fill these in */
-const ui={changed(){},conflict(){}};
+const ui={changed(){},busy(){return false;},sync(){}};
 
 /* ---------- storage ---------- */
 const KEY='sirreg.v1',FIRST='sirreg.before-hall';
@@ -57,12 +57,6 @@ function logEv(ev,t,extra){
   if(S.logq.length>1000)S.logq.splice(0,S.logq.length-1000);
   save();flush();
 }
-/* once per account: the cloud copy as it was before this version, under a name the clean-up never deletes */
-async function firstCloudCopy(){
-  try{const r=DB.doc('backups/z-before-hall'),h=await r.get({source:'server'});if(h.exists)return;
-    const s=await DB.doc('state/main').get({source:'server'});if(s.exists)await r.set({at:new Date().toISOString(),why:'before the banner hall',json:s.data().json});}catch(e){}
-}
-
 /* ---------- campaigns: topics, stages, cards (same model as Realm 3 and 4) ---------- */
 const questOf=id=>S.quests.find(q=>q.id===id);
 const taskOf=id=>S.tasks.find(t=>t.id===id);
@@ -152,113 +146,13 @@ function nextOf(q){
   const t=doing||first;return {card:t,text:t?t.title:any?'Nothing left to do':'Add the first step'};
 }
 
-/* ---------- sync: compares content, never clocks, and never overwrites silently ---------- */
-const BKEY='sirreg.bk',BASEK='sirreg.syncbase';
-let syncHold=false,syncBusy=false,syncT=0,syncRe=false;
-function stab(o){if(o===null||typeof o!=='object')return JSON.stringify(o);if(Array.isArray(o))return '['+o.map(stab).join(',')+']';return '{'+Object.keys(o).filter(k=>o[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+stab(o[k])).join(',')+'}';}
-function cj(o){const c=Object.assign({},o);delete c.logq;delete c.rev;delete c.sample;c.quests=c.quests||[];c.ideas=c.ideas||[];c.cplans=c.cplans||{};delete c.halls;const st=Object.assign({},c.settings||{});delete st.theme;c.settings=st;return stab(c);}
-function hasUser(o){return !!(o&&((o.tasks||[]).some(t=>!t.s)||(o.quests||[]).some(q=>!q.s)||(o.ideas||[]).some(i=>!i.s)||Object.keys(o.cplans||{}).length));}
-function validState(o){return !!(o&&o.v===1&&o.cats&&o.tasks);}
-function getBase(){try{return localStorage.getItem(BASEK);}catch(e){return null;}}
-function setBase(s){try{localStorage.setItem(BASEK,s);}catch(e){}}
-function plain(o){const c=Object.assign({},o);delete c.logq;return JSON.stringify(c);}
-function localBk(why,o){
-  o=o||S;if(!hasUser(o))return;
-  let a=[];try{a=JSON.parse(localStorage.getItem(BKEY)||'[]');}catch(e){}
-  a.unshift({at:new Date().toISOString(),why,json:plain(o)});a=a.slice(0,6);
-  for(let n=a.length;n>0;n--){try{localStorage.setItem(BKEY,JSON.stringify(a.slice(0,n)));return;}catch(e){}}
-}
-function localBks(){try{return JSON.parse(localStorage.getItem(BKEY)||'[]');}catch(e){return [];}}
-async function cloudBk(json,why){
-  try{
-    const at=new Date().toISOString(),id='b'+Date.now();
-    await DB.doc('backups/'+id).set({at,why,json});
-    const all=await DB.collection('backups').get();const ids=[];all.forEach(d=>ids.push(d.id));ids.sort().reverse();
-    for(const x of ids.slice(24))await DB.doc('backups/'+x).delete();
-  }catch(e){}
-}
-function merge(loc,rem){
-  const o=JSON.parse(plain(loc));
-  ['tasks','quests','ideas','cats','jots'].forEach(k=>{o[k]=o[k]||[];const have=new Set(o[k].map(x=>x.id));(rem[k]||[]).forEach(x=>{if(!have.has(x.id)&&!x.s)o[k].push(x);});});
-  o.logq=loc.logq;return o;
-}
-function adoptState(o,keepRev){
-  const keep={logq:S.logq,theme:S.settings&&S.settings.theme};
-  S=o;S.logq=keep.logq||[];S.settings=S.settings||{};S.settings.theme=keep.theme;
-  S.quests=S.quests||[];S.ideas=S.ideas||[];S.halls=S.halls||defaultHalls();S.cplans=S.cplans||{};S.rev=o.rev||Date.now();
-  save(true);setBase(cj(S));ui.changed();
-}
-async function doPush(snap,why,backup){
-  const ref=DB.doc('state/main');
-  const copy=Object.assign({},S);delete copy.logq;const st=Object.assign({},S.settings);delete st.theme;copy.settings=st;
-  const js=JSON.stringify(copy),lj=cj(S),prevJson=snap&&snap.exists?snap.data().json:null;
-  if(prevJson&&backup){let pr=null;try{pr=JSON.parse(prevJson);}catch(e){}if(pr&&hasUser(pr)){let last=0;try{last=+localStorage.getItem('sirreg.bkat')||0;}catch(e){}if(why!=='edit'||Date.now()-last>2*36e5){await cloudBk(prevJson,why);try{localStorage.setItem('sirreg.bkat',String(Date.now()));}catch(e){}}}}
-  const doc={rev:S.rev,json:js,at:new Date().toISOString()};
-  if(ref.firestore&&ref.firestore.runTransaction){
-    await ref.firestore.runTransaction(async tx=>{const s=await tx.get(ref);const cur=s.exists?s.data().json:null;if(cur!==prevJson)throw new Error('moved');tx.set(ref,doc);});
-  }else await ref.set(doc);
-  setBase(lj);
-}
-async function reconcile(why,force){
-  if(!DB)return;
-  if(syncBusy){syncRe=true;return;}
-  if(syncHold&&!force)return;
-  syncBusy=true;
-  try{
-    let snap;try{snap=await DB.doc('state/main').get({source:'server'});}catch(e){return;}
-    let rem=null;
-    if(snap.exists){try{rem=JSON.parse(snap.data().json);}catch(e){}if(!validState(rem))rem=null;}
-    const lj=cj(S),base=getBase();
-    if(!rem){
-      if(snap.exists)return;           /* unreadable cloud copy: never touch it */
-      if(!hasUser(S))return;           /* nothing worth uploading */
-      await doPush(snap,'first',false);return;
-    }
-    const rj=cj(rem);
-    if(rj===lj){setBase(lj);return;}
-    if(force){await doPush(snap,why||'forced',true);return;}
-    if(base===null){
-      if(!hasUser(S)){localBk('before first sync');adoptState(rem);return;}
-      if(!hasUser(rem)){await doPush(snap,'first',true);return;}
-      askConflict(rem,snap);return;
-    }
-    const lc=lj!==base,rc=rj!==base;
-    if(!lc){localBk('before taking cloud copy');adoptState(rem);return;}
-    if(!rc){if(!hasUser(S)&&S.sample)return;await doPush(snap,'edit',true);return;}
-    askConflict(rem,snap);
-  }catch(e){}
-  finally{syncBusy=false;if(syncRe){syncRe=false;syncSoon(600);}}
-}
-function syncSoon(ms){clearTimeout(syncT);syncT=setTimeout(()=>reconcile('edit'),ms||1500);}
-function pushSoon(){syncSoon(1500);}
-function askConflict(rem,snap){
-  syncHold=true;ui.conflict({rem,at:snap&&snap.data?snap.data().at:''});
-}
-function syncInit(){
-  if(!DB)return;
-  try{
-    DB.doc('state/main').onSnapshot({includeMetadataChanges:true},snap=>{
-      if(snap.metadata&&(snap.metadata.fromCache||snap.metadata.hasPendingWrites))return;
-      syncSoon(800);
-    },()=>{});
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncSoon(500);});
-    syncSoon(300);
-  }catch(e){}
-}
 function cnt(o){const t=(o.tasks||[]).filter(x=>!x.s),q=(o.quests||[]).filter(x=>!x.s);return `${q.length} campaigns, ${t.filter(x=>x.q).length} cards, ${t.filter(x=>!x.q).length} old to-dos, ${(o.ideas||[]).filter(x=>!x.s).length} ideas`;}
 function fmtAt(a){try{return new Date(a).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});}catch(e){return '';}}
-async function resolveConflict(kind,rem){
-  try{
-    if(kind==='cloud'){localBk('before choosing cloud');adoptState(rem);}
-    else{localBk('before '+kind);if(kind==='merge'){const keep=S.logq;S=merge(S,rem);S.logq=keep;S.settings=S.settings||{};S.quests=S.quests||[];S.ideas=S.ideas||[];S.halls=S.halls||defaultHalls();S.cplans=S.cplans||{};save();}}
-    syncHold=false;if(kind!=='cloud')await reconcile(kind,true);ui.changed();
-  }catch(e){syncHold=false;}
-}
 async function cloudBks(){if(!DB)return [];try{const all=await DB.collection('backups').get(),a=[];all.forEach(d=>{const x=d.data();a.push({id:d.id,at:x.at,why:x.why,json:x.json});});return a.sort((p,q)=>String(q.at).localeCompare(String(p.at)));}catch(e){return [];}}
 function firstCopy(){try{const j=localStorage.getItem(FIRST);return j?{at:'2026-12-28T00:00:00Z',why:'before the banner hall',json:j,first:true}:null;}catch(e){return null;}}
 async function restoreBk(b){
   const o=JSON.parse(b.json);if(!validState(o))throw new Error('unreadable');
-  localBk('before restore');o.rev=Date.now();adoptState(o);if(DB)await reconcile('restore',true);
+  localBk('before restore');S=dress(o);S.rev=Date.now();save();ui.changed();await syncNow();
 }
 /* ---------- rebuild cards from the activity log ---------- */
 function replayLog(evs){
@@ -296,10 +190,8 @@ function rebuildFrom(list){
   save();
 }
 
-try{if(window.claude&&claude.use)claude.use('db').then(async d=>{DB=d;await firstCloudCopy();flush();syncInit();try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}},()=>{});}catch(e){}
 
-/* another tab (or the old Realm next door) saved something: take it, or the next save here would undo it */
-addEventListener('storage',e=>{if(e.key!==KEY||!e.newValue)return;try{const o=JSON.parse(e.newValue);if(!validState(o))return;const l=S.logq;S=o;S.logq=o.logq||l||[];S.quests=S.quests||[];S.ideas=S.ideas||[];S.settings=S.settings||{};ui.changed();}catch(x){}});
+
 addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
 
 /* ---------- emblems and small icons ---------- */

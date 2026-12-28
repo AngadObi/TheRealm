@@ -1,5 +1,5 @@
-const V='realm-hall-500';
-const SHELL=['./','./index.html','./manifest.webmanifest','./sync.js','./firebase-config.js','./icon-192.png','./app/style.css','./app/data.js','./app/lines.js','./app/hall.js','./app/app.js',
+const V='realm-hall-510';
+const SHELL=['./','./index.html','./manifest.webmanifest','./firebase-config.js','./icon-192.png','./app/style.css','./app/data.js','./app/sync.js','./app/lines.js','./app/hall.js','./app/app.js',
 './app/fonts/grenze-gotisch-latin-wght-normal.woff2','./app/fonts/grenze-latin-500-normal.woff2','./app/fonts/grenze-latin-600-normal.woff2'].concat([1,2,3,4,5,6,7,8,9,10].map(i=>'./app/reg/'+i+'.webp'));
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()));});
 /* only ever clears this app's own old caches: other apps live on the same address */
