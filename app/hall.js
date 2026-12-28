@@ -8,7 +8,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const rnd = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; }
 /* camps: one entry per campaign on the wall. b.q is the campaign id; everything else is cloth. */
-let camps = [], order = null;
+let camps = [], order = null, held = null;
 
 /* emblems: the app's own line icons, cut from cloth and stitched on. */
 const iconPath = (n) => { const h = ICONS[n] || ICONS.flag, p = new Path2D(); for (const m of h.matchAll(/<path d="([^"]+)"/g)) p.addPath(new Path2D(m[1])); for (const m of h.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/g)) { const c = new Path2D(); c.arc(+m[1], +m[2], +m[3], 0, 7); p.addPath(c); } for (const m of h.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)) { const c = new Path2D(); c.rect(+m[1], +m[2], +m[3], +m[4]); p.addPath(c); } return p; };
@@ -18,12 +18,12 @@ function emblem(g, n, x, y, k, fg) { const p = iconPath(n), s = 4.700 * k; g.sav
 const world = $('#world'), scroller = $('#scroll');
 const COLS = 10, ROWS = 20, TOP = 66;
 let content = 0, W, GAP, L, ROLL, ox, oy, worldW, worldH, H, dpr, phone, showArt = true;
-let gl, prog, loc, glc, fx, fxc, onOpen = () => {}, onNew = () => {}, onRoll = () => {}, onStir = () => {};
+let gl, prog, loc, glc, fx, fxc, onOpen = () => {}, onNew = () => {}, onRoll = () => {}, onStir = () => {}, onOrder = () => {};
 
 /* read the campaigns again. Keeps the cloth of the ones already up. */
 function sync(relayout) {
-  const list = flying(); if (!order) order = list.slice().sort((a, b) => asleep(a) - asleep(b)).map((q) => q.id);
-  list.forEach((q) => { if (!order.includes(q.id)) order.push(q.id); });
+  if (held) return;                                  /* a banner is in his hand: wait until it hangs again */
+  const list = flying(); order = list.map((q) => q.id);   /* they hang in the order he gave them */
   const old = new Map(camps.map((b) => [b.q, b])), want = order.filter((id) => list.some((q) => q.id === id));
   const falling = camps.filter((b) => b.falling), next = want.map((id) => { const q = questOf(id), b = old.get(id) || { q: id }, dye = DYES[dyeOf(q)], awake = !asleep(q), sig = [q.title, q.icon, dye[0], nextOf(q).text, awake].join('|');
     b.name = q.title; b.c = dye[0]; b.fg = dye[1]; b.icon = q.icon || 'flag'; b.next = nextOf(q).text; if (b.awake === undefined) b.d = awake ? 1 : 0; b.awake = awake; b.dirty = b.sig !== sig; b.sig = sig; return b; });
@@ -47,10 +47,10 @@ function layout() {
   for (const c of [glc, fxc]) { c.width = worldW * dpr; c.height = worldH * dpr; c.style.width = worldW + 'px'; c.style.height = c.height / dpr + 'px'; }
   const s = el('button', 'slot', '<span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F8F1DF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></span><b>Hang a new campaign</b>');
   s.style.cssText = phone ? `left:${ox}px;top:${oy + live.length * GAP}px;width:${L}px;height:${W}px` : `left:${ox + live.length * GAP}px;top:64px;width:${W}px;height:${L - 30}px`; s.onclick = () => onNew(); world.append(s, glc);
-  world.append(el('div', '', rings(live)).firstElementChild);
+  const ringsNow = el('div', '', rings(live)).firstElementChild; world.append(ringsNow);
   world.append(fxc); fx = fxc.getContext('2d'); fx.setTransform(dpr, 0, 0, dpr, 0, 0);
   live.forEach((b, i) => {
-    if (b.d === undefined) b.d = b.awake ? 1 : 0; b.v = b.v || 0; b.x = ox + (phone ? 0 : i * GAP); b.y = phone ? oy + i * GAP : TOP;
+    if (b.d === undefined) b.d = b.awake ? 1 : 0; b.v = b.v || 0; b.x = ox + (phone ? 0 : i * GAP); b.y = phone ? oy + i * GAP : TOP; b.slot = b.home = phone ? b.y : b.x; b.ring = ringsNow.children[i];
     const t = el('button', 'hang'); b.btn = t; t.style.cssText = phone ? `left:${b.x}px;top:${b.y}px;height:${W}px;width:${vis(b)}px` : `left:${b.x}px;top:64px;width:${W}px;height:${vis(b)}px`;
     label(b); t.onclick = () => onOpen(b.q); t.onfocus = () => { if (t.matches(':focus-visible')) tug(b, 5); };
     world.append(t); cloth(b);
@@ -85,9 +85,9 @@ function wall(n) {
 <g fill="${INK}" fill-opacity=".5">${holes}</g>${pole}</svg>`;
 }
 function rings(live) {
-  let s = ''; live.forEach((b, i) => { for (const f of [.15, .85]) {
+  let s = ''; live.forEach((b, i) => { s += '<g>'; for (const f of [.15, .85]) {
     if (phone) { const y = oy + i * GAP + W * f - 6; s += `<path d="M7 ${y}h32v12h-32z" fill="#C9974F" stroke="${INK}" stroke-width="3"/><path d="M12 ${y + 4}h18" stroke="${INK}" stroke-width="1.400" stroke-linecap="round"/>`; }
-    else { const x = ox + i * GAP + W * f - 7; s += `<path d="M${x} 34h14v36h-14z" fill="#C9974F" stroke="${INK}" stroke-width="3"/><path d="M${x + 4} 40v22" stroke="${INK}" stroke-width="1.400" stroke-linecap="round"/>`; } } });
+    else { const x = ox + i * GAP + W * f - 7; s += `<path d="M${x} 34h14v36h-14z" fill="#C9974F" stroke="${INK}" stroke-width="3"/><path d="M${x + 4} 40v22" stroke="${INK}" stroke-width="1.400" stroke-linecap="round"/>`; } } s += '</g>'; });
   const w = phone ? 60 : worldW, h = phone ? worldH : 80; return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${s}</svg>`;
 }
 
@@ -153,8 +153,16 @@ const LINKS = []; // [a, b, kind] kind 0 across, 1 down, 2 diagonal, 3 stiffener
 for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { if (c < COLS - 1) LINKS.push([id(c, r), id(c + 1, r), 0]); if (r < ROWS - 1) LINKS.push([id(c, r), id(c, r + 1), 1]); if (c < COLS - 1 && r < ROWS - 1) { LINKS.push([id(c, r), id(c + 1, r + 1), 2]); LINKS.push([id(c + 1, r), id(c, r + 1), 2]); } if (r < ROWS - 3) LINKS.push([id(c, r), id(c, r + 3), 3]); }
 
 let time = 0; const mouse = { x: -999, y: -999, vx: 0, vy: 0, t: 0 }; let slide = 0, gust = -400, gustAt = 2.500, stir = 0;
+/* slide a banner along the pole: the top goes at once, the cloth swings after it */
+const spot = (b) => phone ? b.y : b.x;
+function slideTo(b, to, stiff) {
+  const d = to - spot(b), ax = phone ? 1 : 0; if (phone) b.y = to; else b.x = to;
+  for (let i = 0; i < N; i++) { const m = d * (i < COLS || stiff ? 1 : .72); b.p[i * 3 + ax] += m; b.o[i * 3 + ax] += m; }
+  b.btn.style[phone ? 'top' : 'left'] = to + 'px'; if (b.ring) b.ring.setAttribute('transform', phone ? `translate(0 ${to - b.slot})` : `translate(${to - b.slot} 0)`);
+}
 function step(live) {
-  time += 1 / 60;
+  time += 1 / 60; if (held) carry();
+  for (const b of camps) { if (b.falling || b.home === undefined || !b.btn) continue; const t = held && held.b === b ? held.to : b.home, d = t - spot(b); if (d) slideTo(b, Math.abs(d) < .4 ? t : spot(b) + d * (held && held.b === b ? .45 : .17)); }
   if (live && time > gustAt) { gust += 13; if (gust > (phone ? worldH : worldW) + 300) { gust = -400; gustAt = time + 9 + Math.random() * 6; } }
   const sp = Math.hypot(mouse.vx, mouse.vy);
   for (const b of camps) {
@@ -228,7 +236,7 @@ function put(buf, i, n, data) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferDa
 function draw() {
   if (!gl) { fx.clearRect(0, 0, worldW, H); camps.forEach((b) => { if (!b.cv || b.falling) return; const v = vis(b); if (phone) fx.drawImage(b.cv, 0, 0, v * 2, W * 2, b.x, b.y, v, W); else { fx.drawImage(b.cv, 0, 0, W * 2, v * 2, b.x, TOP, W, v); if (b.d < .97) fx.drawImage(rollArt(b), b.x - 12, TOP + v - 12, W + 24, (W + 24) / 2.400); } }); return; }
   gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); if (phone) gl.uniform2f(loc.sz, L, W); else gl.uniform2f(loc.sz, W, L);
-  for (const b of camps) {
+  for (const b of held ? camps.filter((k) => k !== held.b).concat(held.b) : camps) {
     if (!b.p || !b.tex) continue; const p = b.p, n = b.n, f = vis(b) / L;
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
       const i = id(c, r), l = id(Math.max(0, c - 1), r) * 3, q = id(Math.min(COLS - 1, c + 1), r) * 3, u = id(c, Math.max(0, r - 1)) * 3, d = id(c, Math.min(ROWS - 1, r + 1)) * 3;
@@ -269,19 +277,51 @@ scroller.addEventListener('pointermove', (e) => {
   if (stir > 17 && e.timeStamp - naps > 15000) { naps = e.timeStamp; stir = 0; onStir(); }
 });
 /* roll a banner up by pushing it up, pull a rolled one down. It follows the hand; a quick flick finishes the job. */
-let grab = null, swallow = false;
+let grab = null, swallow = false, hold = 0;
+/* take a banner along the pole to another place: at once with a mouse, after a short hold with a finger */
+const live = () => camps.filter((b) => !b.falling);
+function lift(g, touch) {
+  clearTimeout(hold); if (live().length < 2 || held) { grab = null; return; } grab = null; const r = scroller.getBoundingClientRect();
+  held = { b: g.b, id: g.id, x: g.x, y: g.y, seq: live(), to: spot(g.b), r }; held.off = poleAt() - spot(g.b); g.b.v = 0;
+  try { g.b.btn.setPointerCapture(g.id); } catch {} document.body.style.cursor = 'grabbing'; try { if (touch && navigator.vibrate) navigator.vibrate(12); } catch {} if (!calm.matches) tug(g.b, 4);
+}
+const poleAt = () => phone ? held.y - held.r.top + scroller.scrollTop : held.x - held.r.left + scroller.scrollLeft;
+function carry() {
+  const h = held, at = phone ? h.y - h.r.top : h.x - h.r.left, room = phone ? h.r.height : h.r.width, key = phone ? 'scrollTop' : 'scrollLeft';
+  if (at < 60) { scroller[key] -= 7; stirUp(); } else if (at > room - 60) { scroller[key] += 7; stirUp(); }
+  const first = phone ? oy : ox, n = h.seq.length; h.to = Math.max(first - 14, Math.min(first + (n - 1) * GAP + 14, poleAt() - h.off));
+  const i = Math.max(0, Math.min(n - 1, Math.round((h.to - first) / GAP))); if (h.seq[i] !== h.b) { h.seq.splice(h.seq.indexOf(h.b), 1); h.seq.splice(i, 0, h.b); }
+  h.seq.forEach((b, k) => { b.home = first + k * GAP; });
+  if (calm.matches) { h.seq.forEach((b) => slideTo(b, b === h.b ? h.to : b.home, true)); draw(); }
+}
+function setOrder(seq) {
+  const gone = camps.filter((b) => b.falling); camps = seq.concat(gone); order = seq.map((b) => b.q);
+  if (calm.matches) { seq.forEach((b) => slideTo(b, b.home, true)); draw(); }
+  setTimeout(() => { const f = document.activeElement; if (!held) camps.forEach((b) => { if (b.btn && b.btn.isConnected) world.insertBefore(b.btn, fxc); }); if (f && f !== document.activeElement && f.isConnected) f.focus({ preventScroll: true }); }, 120);
+  onOrder(order.slice());
+}
+function putBack(e) {
+  if (!held || e.pointerId !== held.id) return; const h = held; stirUp(); held = null; document.body.style.cursor = ''; swallow = true; setTimeout(() => { swallow = false; }, 350);
+  if (e.type === 'pointercancel') { const first = phone ? oy : ox; h.seq = live(); h.seq.forEach((b, k) => { b.home = first + k * GAP; }); }
+  setOrder(h.seq);
+}
+addEventListener('pointerup', putBack); addEventListener('pointercancel', putBack);
+scroller.addEventListener('contextmenu', (e) => { if (e.target.closest('.hang') && (held || grab)) e.preventDefault(); });
 const along = (e) => phone ? e.clientX : e.clientY, across = (e) => phone ? e.clientY : e.clientX;
 scroller.addEventListener('pointerdown', (e) => {
   swallow = false; const b = e.isPrimary && e.button === 0 && camps.find((k) => k.btn.contains(e.target));
-  stirUp(); if (b) grab = { b, id: e.pointerId, a: along(e), c: across(e), d: b.d, on: false, l: along(e), lt: e.timeStamp, a0: along(e), t0: e.timeStamp, v: 0 };
+  stirUp(); if (b && e.pointerType !== 'mouse') hold = setTimeout(() => { if (grab && !grab.on) lift(grab, true); }, 320);
+  if (b) grab = { x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse', b, id: e.pointerId, a: along(e), c: across(e), d: b.d, on: false, l: along(e), lt: e.timeStamp, a0: along(e), t0: e.timeStamp, v: 0 };
 });
 addEventListener('pointermove', (e) => {
+  if (held && e.pointerId === held.id) { held.x = e.clientX; held.y = e.clientY; stirUp(); if (calm.matches) carry(); return; }
   if (!grab || e.pointerId !== grab.id) return; stirUp(); const g = grab, dx = across(e) - g.c, dy = along(e) - g.a;
-  if (!g.on) { if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy)) { grab = null; return; } if (Math.abs(dy) < 9 || Math.abs(dy) < Math.abs(dx)) return; g.on = true; g.a += Math.sign(dy) * 9; g.d = g.b.d; try { g.b.btn.setPointerCapture(g.id); } catch {} document.body.style.cursor = 'grabbing'; }
+  if (!g.on) { if (Math.abs(dx) > 9 || Math.abs(dy) > 9) clearTimeout(hold); if (g.mouse && Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy)) { lift(g); if (held) { held.x = e.clientX; held.y = e.clientY; } return; } if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy)) { grab = null; return; } if (Math.abs(dy) < 9 || Math.abs(dy) < Math.abs(dx)) return; g.on = true; g.a += Math.sign(dy) * 9; g.d = g.b.d; try { g.b.btn.setPointerCapture(g.id); } catch {} document.body.style.cursor = 'grabbing'; }
   const dt = Math.max(1, e.timeStamp - g.lt); g.v = g.v * .4 + (along(e) - g.l) / dt * .6; g.l = along(e); g.lt = e.timeStamp;
   g.b.held = !calm.matches; g.b.want = Math.max(0, Math.min(1, g.d + (along(e) - g.a) / (L - ROLL)));
 });
 function letGo(e) {
+  clearTimeout(hold);
   if (!grab || e.pointerId !== grab.id) return; const g = grab, b = g.b; grab = null; if (!g.on) return;
   document.body.style.cursor = ''; swallow = e.type === 'pointerup'; setTimeout(() => { swallow = false; }, 60); b.held = false; const took = e.timeStamp - g.t0, far = along(e) - g.a0, quick = took < 380 && Math.abs(far) > 36 ? far / took : 0, end = e.timeStamp - g.lt > 90 ? 0 : g.v, v = Math.abs(quick) > .14 && quick * end >= 0 ? Math.sign(quick) * Math.max(.5, Math.abs(quick), Math.abs(end)) : end, at = g.d + (along(e) - g.a) / (L - ROLL);
   const flying = e.type === 'pointercancel' ? b.awake : v < -.45 ? false : v > .45 ? true : at > .5;
@@ -290,7 +330,9 @@ function letGo(e) {
 }
 addEventListener('pointerup', letGo); addEventListener('pointercancel', letGo);
 scroller.addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
-scroller.addEventListener('keydown', (e) => { const b = camps.find((k) => k.btn === e.target); if (!b) return; const up = phone ? 'ArrowLeft' : 'ArrowUp', down = phone ? 'ArrowRight' : 'ArrowDown'; if (e.key === up && b.awake) { e.preventDefault(); onRoll(b.q, false); } if (e.key === down && !b.awake) { e.preventDefault(); onRoll(b.q, true); } });
+scroller.addEventListener('keydown', (e) => { const b = camps.find((k) => k.btn === e.target); if (!b) return;
+  if (e.shiftKey && !held) { const i = live().indexOf(b), to = e.key === (phone ? 'ArrowUp' : 'ArrowLeft') ? i - 1 : e.key === (phone ? 'ArrowDown' : 'ArrowRight') ? i + 1 : -9, seq = live(); if (to > -9) { e.preventDefault(); if (to < 0 || to >= seq.length) return; stirUp(); seq.splice(i, 1); seq.splice(to, 0, b); seq.forEach((k, n) => { k.home = (phone ? oy : ox) + n * GAP; }); setOrder(seq); return; } }
+  const up = phone ? 'ArrowLeft' : 'ArrowUp', down = phone ? 'ArrowRight' : 'ArrowDown'; if (e.key === up && b.awake) { e.preventDefault(); onRoll(b.q, false); } if (e.key === down && !b.awake) { e.preventDefault(); onRoll(b.q, true); } });
 let sx = 0; scroller.addEventListener('scroll', () => { stirUp(); const pos = phone ? scroller.scrollTop : scroller.scrollLeft, d = pos - sx; sx = pos; slide = Math.max(-16, Math.min(16, slide * .7 + d * .4)); });
 
 /* ---------- what the rest of the app may ask of the hall ---------- */
@@ -311,6 +353,6 @@ let rw = 0, rh = 0, rt; const ro = new ResizeObserver(() => { const w = scroller
   if (w === rw && /INPUT|TEXTAREA/.test((document.activeElement || {}).tagName)) return; rw = w; rh = h; clearTimeout(rt); rt = setTimeout(() => sync(true), 90); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) stirUp(); });
 addEventListener('pointerdown', stirUp, true); addEventListener('focusout', () => setTimeout(() => { if (!/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName) && Math.abs(scroller.clientHeight - rh) > 3) { rh = scroller.clientHeight; sync(true); } }, 250));
-function start(h) { onOpen = h.open; onNew = h.add; onRoll = h.roll; onStir = h.stir; sync(true); rw = scroller.clientWidth; rh = scroller.clientHeight; ro.observe(scroller); stirUp(); requestAnimationFrame(loop); if (document.fonts) Promise.all([document.fonts.load('700 50px "Grenze Gotisch"'), document.fonts.load('600 19px Grenze')]).then(() => { camps.forEach(paint); draw(); }, () => {}); }
-return { start, sync, roll, hung, letFall, show, focus, get phone() { return phone; }, get debug() { return camps; } };
+function start(h) { onOpen = h.open; onNew = h.add; onRoll = h.roll; onStir = h.stir; onOrder = h.order; sync(true); rw = scroller.clientWidth; rh = scroller.clientHeight; ro.observe(scroller); stirUp(); requestAnimationFrame(loop); if (document.fonts) Promise.all([document.fonts.load('700 50px "Grenze Gotisch"'), document.fonts.load('600 19px Grenze')]).then(() => { camps.forEach(paint); draw(); }, () => {}); }
+return { start, sync, roll, hung, letFall, show, focus, get carrying() { return !!held; }, get phone() { return phone; }, get debug() { return camps; } };
 })();

@@ -1,6 +1,6 @@
 /* The Realm, campaigns edition: the ledge with Sir Reg, the boards, cards, notes and menu. */
 'use strict';
-const VERSION='5.2';
+const VERSION='5.3';
 const calmly=matchMedia('(prefers-reduced-motion: reduce)');
 const wide=()=>innerWidth>860;
 const mk=(tag,cls,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e;};
@@ -86,6 +86,7 @@ Hall.start({
   open:id=>{const q=questOf(id);if(!q)return;if(asleep(q))rollCampaign(id,true);else openCampaign(id);},
   add:()=>newCampaign(),
   roll:rollCampaign,
+  order:ids=>{const w=new Set(ids),l=ids.map(questOf).filter(Boolean),old=S.quests;if(l.length!==ids.length){Hall.sync(true);return;}let i=0;const n=old.map(q=>w.has(q.id)?l[i++]:q);if(n.some((q,k)=>q!==old[k])){S.quests=n;save();}if(later)ui.changed();},
   stir:()=>{if(!stack.length&&!$('#say div').children.length)said('draught');}
 });
 
@@ -197,7 +198,7 @@ board.addEventListener('contextmenu',e=>{if(kd||pd||(e.target.closest('.card,nav
 
 /* pennants: drag sideways to change the order of the topics. Loose ends stays last */
 let pd=null;
-const dragging=()=>!!((kd&&kd.on)||(pd&&pd.on));
+const dragging=()=>!!(Hall.carrying||(kd&&kd.on)||(pd&&pd.on));
 const pens=()=>[...board.querySelectorAll('nav [data-a=tab]')].filter(b=>b.dataset.id!==looseOf(curQ()).id);
 board.addEventListener('pointerdown',e=>{
   const b=e.target.closest('nav [data-a=tab]');if(!b||!e.isPrimary||e.button||!pens().includes(b)||pens().length<2)return;const nav=b.parentNode;
