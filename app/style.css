@@ -69,7 +69,7 @@ nav .tnew{min-width:58px;width:58px;padding:0 0 20px;color:var(--ink)}nav .tnew 
 #cols{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:26px;padding:16px var(--page) calc(90px + var(--sb));align-items:start}
 @media(min-width:861px){
 /* all stage names share one row, so every column of cards starts on the same line, however long a name is */
-#cols{overflow-x:auto;grid-template-columns:repeat(var(--n),minmax(200px,1fr));grid-template-rows:auto minmax(300px,auto);gap:0 26px;align-items:stretch;scrollbar-width:thin;scrollbar-color:var(--ledge) transparent}
+#cols{overflow-x:auto;grid-template-columns:repeat(var(--n),minmax(200px,1fr));grid-template-rows:auto minmax(300px,auto);gap:0 26px;align-items:stretch;padding-right:max(20px,min(var(--page),calc(100% - var(--page) - var(--n)*226px + 26px)));scrollbar-width:thin;scrollbar-color:var(--ledge) transparent}
 .col{display:grid;grid-row:span 2;grid-template-rows:subgrid}#cols .ch{align-items:flex-end}#cols .ch h2{padding-bottom:6px}}
 .ch{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.ch h2{font-size:35px;overflow-wrap:anywhere}
 .ch .ib{margin-right:-10px}
@@ -94,8 +94,14 @@ nav .tnew{min-width:58px;width:58px;padding:0 0 20px;color:var(--ink)}nav .tnew 
 
 /* sheets */
 #veil{position:fixed;inset:0;z-index:6;background:rgba(26,21,17,.42);opacity:0;pointer-events:none;transition:opacity .22s var(--out)}#veil.on{opacity:1;pointer-events:auto}
-#sheet{position:fixed;z-index:7;overflow-y:auto;overscroll-behavior:contain;background:#EDF0EA;border:0 solid var(--ink);visibility:hidden;transition:transform .28s var(--out),visibility 0s .28s;right:0;top:0;bottom:0;width:min(520px,100%);border-left-width:3.5px;padding:0 28px 28px;transform:translateX(102%)}
-#sheet.on{opacity:.999;transform:none;visibility:visible;transition:transform .36s var(--drop)}
+#sheet{position:fixed;z-index:7;overflow-y:auto;overscroll-behavior:contain;background:#EDF0EA;border:0 solid var(--ink);visibility:hidden;scrollbar-width:thin;scrollbar-color:var(--ledge) transparent}
+/* laptop: a pop-up in the middle. Phone (further down): a sheet from the bottom edge */
+@media(min-width:861px){
+#sheet{left:50%;top:50%;width:min(580px,calc(100% - 48px));max-height:calc(100% - 48px);border-width:3.5px;padding:0 30px 28px;opacity:0;transform:translate(-50%,-50%) scale(.96);transition:transform .16s var(--out),opacity .14s var(--out),visibility 0s .16s}
+#sheet.on{opacity:.999;transform:translate(-50%,-50%);visibility:visible;transition:transform .24s var(--out),opacity .18s var(--out)}
+#sheet[data-kind=card]{width:min(900px,calc(100% - 48px))}
+.cgrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0 36px;align-items:start}.cmain{order:-1}#cNote{min-height:270px}
+}
 .grip{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;height:0;margin-right:-14px}.grip .ib{margin-top:12px;background:#EDF0EA}
 #sheet h2{font-size:42px;padding:20px 48px 0 0}#sheet h2.vh{padding:0}#sheet h2.vh~.big{margin-top:16px;width:calc(100% - 44px)}
 #sheet>p,#sheet form>p{margin-top:12px;max-width:60ch}
@@ -151,7 +157,8 @@ input::placeholder,textarea::placeholder{color:#6A655B;opacity:1}
 #board header{padding-left:16px;padding-right:8px;gap:2px;align-items:flex-start}.ttl{padding-top:3px}#board h1{font-size:42px}.back{margin-left:-10px}#board header .line{padding:0 12px;margin:0 2px}
 nav,.tline{padding-left:16px;padding-right:16px}nav{gap:10px}nav button{min-width:122px}
 #cols{grid-template-columns:minmax(0,1fr);gap:20px;padding-left:16px;padding-right:16px}.col.bare .ch{margin-bottom:0}.col.bare{border-bottom:2px solid rgba(26,21,17,.2)}
-#sheet{top:auto;left:0;width:100%;max-height:calc(100% - var(--st) - 26px);border-left:0;border-top-width:3.5px;padding:0 18px calc(22px + var(--sb));transform:translateY(102%)}
+#sheet{right:0;bottom:0;top:auto;left:0;width:100%;max-height:calc(100% - var(--st) - 26px);border-left:0;border-top-width:3.5px;padding:0 18px calc(22px + var(--sb));transform:translateY(102%);transition:transform .28s var(--out),visibility 0s .28s}
+#sheet.on{opacity:.999;transform:none;visibility:visible;transition:transform .36s var(--drop)}
 .stages .chip{font-size:16px;padding:6px 8px}.notes{padding-left:16px;padding-right:16px}
 }
 @media(max-width:860px) and (max-height:520px){#say,.poke{display:none}#floor{height:0;border:0}#tray{padding-top:6px}}

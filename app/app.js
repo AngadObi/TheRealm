@@ -1,6 +1,6 @@
 /* The Realm, campaigns edition: the ledge with Sir Reg, the boards, cards, notes and menu. */
 'use strict';
-const VERSION='5.3.1';
+const VERSION='5.4';
 const calmly=matchMedia('(prefers-reduced-motion: reduce)');
 const wide=()=>innerWidth>860;
 const mk=(tag,cls,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e;};
@@ -226,7 +226,7 @@ board.addEventListener('keydown',e=>{const b=e.shiftKey&&/^Arrow(Left|Right)$/.t
 const veil=$('#veil'),sheet=$('#sheet');let sheetId=null,sheetBack=null;
 /* open(html, name): one sheet at a time. Calling it again while open swaps the contents. */
 function openSheet(name,html,fresh){
-  const was=sheetId,sc=sheet.scrollTop;sheetId=name;sheet.innerHTML=`<div class="grip"><button class="ib" data-a="shut" aria-label="Close">${ico('x',24,'currentColor',2.4)}</button></div>`+html;sheet.setAttribute('aria-label',($('h2',sheet)||{}).textContent||name);
+  const was=sheetId,sc=sheet.scrollTop;sheetId=name;sheet.dataset.kind=name.split(':')[0];sheet.innerHTML=`<div class="grip"><button class="ib" data-a="shut" aria-label="Close">${ico('x',24,'currentColor',2.4)}</button></div>`+html;sheet.setAttribute('aria-label',($('h2',sheet)||{}).textContent||name);
   if(!was){sheetBack=document.activeElement;veil.classList.add('on');sheet.classList.add('on');sheet.inert=false;$('#hall').inert=true;board.inert=true;sheet.scrollTop=0;layer(shutSheet);if(wide()||fresh){const i=$('[autofocus]',sheet);(i||$('.grip button',sheet)).focus({preventScroll:true});}}
   else sheet.scrollTop=was===name?sc:0;
 }
@@ -239,12 +239,12 @@ const chip=(a,id,on,l)=>`<button class="chip" data-a="${a}" data-id="${esc(id)}"
 function cardSheet(id){
   const t=taskOf(id),q=t&&questOf(t.q);if(!t||!q)return;const tp=tpOfTask(t,q),cur=colOfTask(t,q),st=t.steps||[];
   openSheet('card:'+id,`<h2 class="vh">Card</h2><textarea id="cTitle" class="big" rows="1" maxlength="400" aria-label="Title">${esc(t.title)}</textarea><input id="cDesc" value="${esc(t.desc||'')}" placeholder="One line about it" autocomplete="off" aria-label="One line about it">
-  ${group('Stage',`<div class="chips">${colsOf(tp).map(c=>chip('cStage',c.id,c.id===cur,esc(c.name))).join('')}</div>`)}
+  <div class="cgrid"><div class="cside">${group('Stage',`<div class="chips">${colsOf(tp).map(c=>chip('cStage',c.id,c.id===cur,esc(c.name))).join('')}</div>`)}
   ${tpsOf(q).length>1?group('Topic',`<div class="chips">${tpsOf(q).filter(x=>!x.loose).concat([looseOf(q)]).map(x=>chip('cTopic',x.id,x===tp,esc(x.name))).join('')}</div>`):''}
   ${group('Date',`<div class="row"><input id="cDate" type="date" value="${esc(t.date||'')}" aria-label="Date">${t.date?'<button class="text" data-a="cNoDate">No date</button>':''}</div>`)}
+  ${group('Labels',`<div class="chips">${(t.lab||[]).map((l,i)=>`<button class="chip lab" data-a="lDel" data-id="${i}" aria-label="Remove ${esc(l)}">${esc(l)} ${ico('x',14,'currentColor',2.6)}</button>`).join('')}<form id="lNew"><input placeholder="Add a label" enterkeyhint="done" maxlength="40" autocomplete="off" aria-label="Add a label"></form></div>`)}</div><div class="cmain">
   ${group('Steps',`<div class="steps">${st.map((s,i)=>`<div><button class="box ${s.done?'on':''}" data-a="sTick" data-id="${i}" aria-pressed="${!!s.done}" aria-label="${esc(s.t)}">${ico('check',16,'currentColor',3)}</button><input data-step="${i}" value="${esc(s.t)}" aria-label="Step" autocomplete="off"><button class="ib" data-a="sDel" data-id="${i}" aria-label="Remove step">${ico('x',18,'currentColor',2.2)}</button></div>`).join('')}<form id="sNew"><input placeholder="Add a step" enterkeyhint="done" autocomplete="off" aria-label="Add a step"></form></div>`)}
-  ${group('Labels',`<div class="chips">${(t.lab||[]).map((l,i)=>`<button class="chip lab" data-a="lDel" data-id="${i}" aria-label="Remove ${esc(l)}">${esc(l)} ${ico('x',14,'currentColor',2.6)}</button>`).join('')}<form id="lNew"><input placeholder="Add a label" enterkeyhint="done" maxlength="40" autocomplete="off" aria-label="Add a label"></form></div>`)}
-  ${field('Notes',`<textarea id="cNote" rows="4" placeholder="Details, links, who you are waiting for">${esc(t.note||'')}</textarea>`)}<div id="cLinks">${linksIn(t.note)}</div>
+  ${field('Notes',`<textarea id="cNote" rows="4" placeholder="Details, links, who you are waiting for">${esc(t.note||'')}</textarea>`)}<div id="cLinks">${linksIn(t.note)}</div></div></div>
   <div class="foot"><button class="text" data-a="cDrop" data-id="${t.id}">Drop this card</button><button class="solid" data-a="shut">Done</button></div>`);
   grow($('#cTitle'));grow($('#cNote'));
 }
