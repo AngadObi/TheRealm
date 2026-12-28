@@ -1,6 +1,0 @@
-<!doctype html><meta charset="utf-8"><title>Connection check</title><pre id="o">checking</pre><script src="firebase-config.js"></script><script>
-const o=document.getElementById('o'),F=REALM_FIREBASE,D='https://firestore.googleapis.com/v1/projects/'+F.projectId+'/databases/(default)/documents/users/x/state/main';
-const t=async(n,u,i)=>{try{const r=await fetch(u,i);o.textContent+='\n'+n+': '+r.status+' '+(await r.text()).replace(/\s+/g,' ').slice(0,160);}catch(e){o.textContent+='\n'+n+': BLOCKED '+e.message;}};
-(async()=>{await t('renew','https://securetoken.googleapis.com/v1/token?key='+F.apiKey,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token=none'});
-await t('read',D);await t('read with key',D,{headers:{Authorization:'Bearer none'}});await t('write',D+'?currentDocument.exists=false',{method:'PATCH',headers:{Authorization:'Bearer none','Content-Type':'application/json'},body:'{"fields":{}}'});await t('delete',D,{method:'DELETE',headers:{Authorization:'Bearer none'}});o.textContent+='\ndone';})();
-</script>
