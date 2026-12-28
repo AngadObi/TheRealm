@@ -1,6 +1,6 @@
 /* The Realm, campaigns edition: the ledge with Sir Reg, the boards, cards, notes and menu. */
 'use strict';
-const VERSION='5.3';
+const VERSION='5.3.1';
 const calmly=matchMedia('(prefers-reduced-motion: reduce)');
 const wide=()=>innerWidth>860;
 const mk=(tag,cls,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e;};
@@ -122,8 +122,8 @@ function topicsHTML(q){
 function colHTML(q,tp,c){
   const cards=cardsOf(q,c.id,tp),many=c.done&&cards.length>6&&!V.fold[c.id],list=c.done?cards.slice().sort((a,b)=>(b.doneAt||0)-(a.doneAt||0)):cards;
   return `<section class="col ${cards.length?'':'bare'}" data-col="${c.id}"><div class="ch"><h2>${esc(c.name)}</h2><button class="ib" data-a="addIn" data-id="${c.id}" aria-label="Add a card to ${esc(c.name)}">${ico('plus',20,'currentColor',2.6)}</button></div>
-  <div class="cards">${(many?list.slice(0,5):list).map(cardHTML).join('')}</div>${many?`<button class="text" data-a="unfold" data-id="${c.id}">Show the older ones</button>`:''}
-  ${V.add===c.id?`<form class="addf" data-col="${c.id}"><input maxlength="300" enterkeyhint="done" autocomplete="off" autocapitalize="sentences" placeholder="What needs doing?" aria-label="New card in ${esc(c.name)}"><button class="ib" aria-label="Add">${ico('check',20,'currentColor',2.8)}</button></form>`:''}</section>`;
+  <div class="cb"><div class="cards">${(many?list.slice(0,5):list).map(cardHTML).join('')}</div>${many?`<button class="text" data-a="unfold" data-id="${c.id}">Show the older ones</button>`:''}
+  ${V.add===c.id?`<form class="addf" data-col="${c.id}"><input maxlength="300" enterkeyhint="done" autocomplete="off" autocapitalize="sentences" placeholder="What needs doing?" aria-label="New card in ${esc(c.name)}"><button class="ib" aria-label="Add">${ico('check',20,'currentColor',2.8)}</button></form>`:''}</div></section>`;
 }
 const DYE='<span class="dye" aria-hidden="true"><svg viewBox="0 0 200 18" preserveAspectRatio="none"><path d="M0 10C20 2 38 2 56 9S94 16 116 8 158 1 176 8 194 12 200 9V18H0Z" fill="currentColor"/></svg></span>';
 function cardHTML(t){
