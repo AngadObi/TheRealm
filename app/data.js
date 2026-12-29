@@ -83,6 +83,8 @@ function tpOfTask(t,q){q=q||questOf(t.q);return (t.topic&&topicOf(q,t.topic))||l
 function colsOf(x){const tp=asTp(x);if(!tp.cols||!tp.cols.length)tp.cols=mkCols('board');return tp.cols;}
 function startCol(x){const cs=colsOf(x);return (cs.find(c=>c.id==='todo')||cs.find(c=>!c.done)||cs[0]).id;}
 function doneCol(x){const cs=colsOf(x);return (cs.find(c=>c.done)||cs[cs.length-1]).id;}
+/* a topic without a stage that counts as done has nothing to tick: its cards have no box and are never finished */
+const canTick=tp=>colsOf(tp).some(c=>c.done);
 function colOfTask(t,q){const tp=tpOfTask(t,q),cs=colsOf(tp);if(t.col&&cs.some(c=>c.id===t.col))return t.col;return t.done?doneCol(tp):startCol(tp);}
 function tpTasks(q,tp){return S.tasks.filter(t=>t.q===q.id&&tpOfTask(t,q)===tp);}
 function cardsOf(q,id,tp){
@@ -118,6 +120,16 @@ function moveCard(t,q,tp,col,before){
   const list=cardsOf(q,col,tp).filter(x=>x!==t),i=before?list.indexOf(before):-1;list.splice(i<0?list.length:i,0,t);
   t.topic=tp.id;t.col=col;list.forEach((x,k)=>{x.ord=k*10;});
   const d=!!colsOf(tp).find(c=>c.id===col).done;if(d!==!!t.done){t.done=d;t.doneAt=d?Date.now():null;if(d)(t.steps||[]).forEach(s=>s.done=true);}
+}
+/* the stage decides whether a card is done; the card stays where it is. Dates are kept, so switching back restores them */
+function stageRules(q,tp){
+  let n=0;const cs=colsOf(tp);
+  tpTasks(q,tp).forEach(t=>{const c=cs.find(x=>x.id===colOfTask(t,q)),d=!!(c&&c.done);if(c&&t.col!==c.id)t.col=c.id;if(d!==!!t.done){t.done=d;if(d)t.doneAt=t.doneAt||Date.now();delete t.was;n++;}});
+  return n;
+}
+function toTopic(t,q,tp){
+  t.topic=tp.id;if(t.done&&!canTick(tp)){t.done=false;t.doneAt=null;delete t.was;}
+  t.col=t.done?doneCol(tp):startCol(tp);t.ord=endOrd(q,t.col,t,tp);
 }
 function newCard(q,tp,title,extra){
   const col=startCol(tp),t=Object.assign({id:uid(),title:title[0].toUpperCase()+title.slice(1),cat:S.last||S.cats[0].id,date:'',time:'',dur:30,done:false,moves:0,createdAt:Date.now(),rep:'',q:q.id,topic:tp.id,col,ord:endOrd(q,col,null,tp)},extra||{});

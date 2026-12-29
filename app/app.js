@@ -1,6 +1,6 @@
 /* The Realm, campaigns edition: the ledge with Sir Reg, the boards, cards, notes and menu. */
 'use strict';
-const VERSION='5.4.3';
+const VERSION='5.5';
 const calmly=matchMedia('(prefers-reduced-motion: reduce)');
 const wide=()=>innerWidth>860;
 const mk=(tag,cls,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e;};
@@ -96,6 +96,8 @@ const V={q:null,tab:null,notes:false,note:null,edit:false,ns:'',nf:'',add:null,f
 const curQ=()=>questOf(V.q),curT=()=>{const q=curQ();return q&&(topicOf(q,V.tab)||tpsOf(q).find(x=>!x.loose)||looseOf(q));};
 function openCampaign(id,then){
   const q=questOf(id);if(!q)return;looseOf(q);notesOf(q);
+  /* cards ticked in a topic that has no done stage, from before 5.5 */
+  if(tpsOf(q).filter(tp=>!canTick(tp)).reduce((n,tp)=>n+stageRules(q,tp),0))save();
   const last=remember.get('tab',{})[id];V.q=id;V.tab=last&&topicOf(q,last)?last:(tpsOf(q).find(x=>!x.loose&&tpTasks(q,x).length)||tpsOf(q).find(x=>!x.loose)||looseOf(q)).id;V.notes=false;V.note=null;V.add=null;V.fold={};
   drawBoard();board.scrollTop=0;board.classList.add('open');board.inert=false;$('#hall').inert=true;layer(closeCampaign);
   $('.back',board).focus({preventScroll:true});setTimeout(()=>{if(V.q===id)Hall.show(false);},540);then&&then();
@@ -122,13 +124,13 @@ function topicsHTML(q){
 function colHTML(q,tp,c){
   const cards=cardsOf(q,c.id,tp),many=c.done&&cards.length>6&&!V.fold[c.id],list=c.done?cards.slice().sort((a,b)=>(b.doneAt||0)-(a.doneAt||0)):cards;
   return `<section class="col ${cards.length?'':'bare'}" data-col="${c.id}"><div class="ch"><h2>${esc(c.name)}</h2><button class="ib" data-a="addIn" data-id="${c.id}" aria-label="Add a card to ${esc(c.name)}">${ico('plus',20,'currentColor',2.6)}</button></div>
-  <div class="cb"><div class="cards">${(many?list.slice(0,5):list).map(cardHTML).join('')}</div>${many?`<button class="text" data-a="unfold" data-id="${c.id}">Show the older ones</button>`:''}
+  <div class="cb"><div class="cards">${(many?list.slice(0,5):list).map(t=>cardHTML(t,canTick(tp))).join('')}</div>${many?`<button class="text" data-a="unfold" data-id="${c.id}">Show the older ones</button>`:''}
   ${V.add===c.id?`<form class="addf" data-col="${c.id}"><input maxlength="300" enterkeyhint="done" autocomplete="off" autocapitalize="sentences" placeholder="What needs doing?" aria-label="New card in ${esc(c.name)}"><button class="ib" aria-label="Add">${ico('check',20,'currentColor',2.8)}</button></form>`:''}</div></section>`;
 }
 const DYE='<span class="dye" aria-hidden="true"><svg viewBox="0 0 200 18" preserveAspectRatio="none"><path d="M0 10C20 2 38 2 56 9S94 16 116 8 158 1 176 8 194 12 200 9V18H0Z" fill="currentColor"/></svg></span>';
-function cardHTML(t){
+function cardHTML(t,box){
   const m=[],st=t.steps||[];if(t.date)m.push(esc(fmtDay(t.date)+(t.time?' '+t.time:'')));(t.lab||[]).forEach(l=>m.push(`<i>${esc(l)}</i>`));if(t.rep)m.push('repeats');if(st.length)m.push(st.every(s=>s.done)?'steps done':'has steps');if(t.note)m.push('has a note');
-  return `<div class="card ${t.done?'on':''}" data-id="${t.id}">${DYE}<button class="box" data-a="tick" data-id="${t.id}" aria-pressed="${!!t.done}" aria-label="${t.done?'Not done after all':'Done'}: ${esc(t.title)}">${ico('check',18,'currentColor',3)}</button><button class="tx" data-a="card" data-id="${t.id}"><b>${esc(t.title)}</b>${t.desc?`<span>${esc(t.desc)}</span>`:''}${m.length?`<small>${m.join(' <em></em> ')}</small>`:''}</button></div>`;
+  return `<div class="card ${box?t.done?'on':'':'plain'}" data-id="${t.id}">${DYE}${box?`<button class="box" data-a="tick" data-id="${t.id}" aria-pressed="${!!t.done}" aria-label="${t.done?'Not done after all':'Done'}: ${esc(t.title)}">${ico('check',18,'currentColor',3)}</button>`:''}<button class="tx" data-a="card" data-id="${t.id}"><b>${esc(t.title)}</b>${t.desc?`<span>${esc(t.desc)}</span>`:''}${m.length?`<small>${m.join(' <em></em> ')}</small>`:''}</button></div>`;
 }
 function linkify(s){return esc(s).replace(/(https?:\/\/[^\s<]+|www\.[^\s<]+)/g,m=>{const u=m.replace(/[.,;:!?)]+$/,''),tail=m.slice(u.length);return `<a href="${u.startsWith('www.')?'https://'+u:u}" target="_blank" rel="noopener">${u}</a>${tail}`;}).replace(/\n/g,'<br>');}
 
@@ -145,7 +147,7 @@ function setDone(t,on){
 }
 const settle={};
 function tick(id){
-  const t=taskOf(id);if(!t)return;setDone(t,!t.done);const e=$(`.card[data-id="${id}"]`,board);
+  const t=taskOf(id);if(!t||!canTick(tpOfTask(t)))return;setDone(t,!t.done);const e=$(`.card[data-id="${id}"]`,board);
   if(e){e.classList.toggle('on',t.done);$('.box',e).setAttribute('aria-pressed',t.done);}
   clearTimeout(settle.t);settle.t=setTimeout(()=>glide(),t.done?620:260);
 }
@@ -188,7 +190,7 @@ function dragEnd(ok){
   const gr=d.g.getBoundingClientRect();d.g.remove();const t=taskOf(d.id),q=curQ();
   if(!ok||!t||!q){drawBoard();return;}
   const keep={topic:t.topic,col:t.col,ord:t.ord,done:t.done,doneAt:t.doneAt},was=!!t.done,undo=()=>{const c=taskOf(t.id);if(!c)return;Object.assign(c,keep);save();if(V.q)drawBoard();};
-  if(d.pen){const to=topicOf(q,d.pen);if(!to){drawBoard();return;}t.topic=to.id;t.col=t.done?doneCol(to):startCol(to);t.ord=endOrd(q,t.col,t,to);touch(q);save();glide();toast('Moved to '+to.name+'.',undo);return;}
+  if(d.pen){const to=topicOf(q,d.pen);if(!to){drawBoard();return;}toTopic(t,q,to);touch(q);save();glide();toast('Moved to '+to.name+'.',undo);return;}
   const col=d.e.closest('.col').dataset.col,nx=d.e.nextElementSibling,cd=colsOf(curT()).find(c=>c.id===col);moveCard(t,q,curT(),col,cd.done?null:nx&&taskOf(nx.dataset.id));touch(q);save();if(t.done&&!was)logEv('done',t);
   drawBoard();const n=$(`.card[data-id="${t.id}"]`,board);if(n&&!calmly.matches){const r=n.getBoundingClientRect();n.animate([{transform:`translate(${gr.left-r.left}px,${gr.top-r.top}px)`},{transform:'none'}],{duration:200,easing:'cubic-bezier(.23,1,.32,1)'});}
 }
@@ -352,7 +354,7 @@ const A={
   notes:()=>{V.notes=true;V.note=null;V.ns='';drawBoard();board.scrollTop=0;layer(()=>{V.notes=false;drawBoard();});$('.back',board).focus({preventScroll:true});},
   editQ:()=>{draft=null;editCampaign();},newTopic:()=>topicSheet(null),editTopic:()=>{draft=null;topicSheet(curT());},
   cStage:id=>{const t=sheetCard(),q=questOf(t.q),tp=tpOfTask(t,q),was=!!t.done;moveCard(t,q,tp,id);touch(q);save();if(t.done&&!was)logEv('done',t);cardSheet(t.id);},
-  cTopic:id=>{const t=sheetCard(),q=questOf(t.q),tp=topicOf(q,id);if(!tp)return;t.topic=tp.id;t.col=t.done?doneCol(tp):startCol(tp);t.ord=endOrd(q,t.col,t,tp);touch(q);save();cardSheet(t.id);},
+  cTopic:id=>{const t=sheetCard(),q=questOf(t.q),tp=topicOf(q,id);if(!tp)return;toTopic(t,q,tp);touch(q);save();cardSheet(t.id);},
   cNoDate:()=>{const t=sheetCard();t.date='';t.time='';go(()=>cardSheet(t.id));},cDrop:id=>back(1,()=>dropCard(id)),
   sTick:i=>{const t=sheetCard();t.steps[i].done=!t.steps[i].done;go(()=>cardSheet(t.id));},sDel:i=>{const t=sheetCard();t.steps.splice(i,1);if(!t.steps.length)delete t.steps;go(()=>cardSheet(t.id));},lDel:i=>{const t=sheetCard();t.lab.splice(i,1);if(!t.lab.length)delete t.lab;go(()=>cardSheet(t.id));},
   dye:i=>{if(sheetId==='new'){readNew();draft.dye=+i;drawNew();}else{curQ().dye=+i;save();drawBoard();editCampaign();}},icon:k=>{if(sheetId==='new'){readNew();draft.icon=k;drawNew();}else{curQ().icon=k;save();editCampaign();}},
@@ -362,10 +364,10 @@ const A={
   qReopen:()=>{const q=curQ();q.done=false;delete q.doneAt;touch(q);save();back(stack.length,()=>{Hall.hung(q.id);said('hung',{c:q.title});});},
   qDrop:()=>{const q=curQ();if(!draft||draft.sure!==q.id){draft={sure:q.id};editCampaign();return;}localBk('before deleting '+q.title);const i=S.quests.indexOf(q),cards=S.tasks.filter(t=>t.q===q.id);S.quests.splice(i,1);S.tasks=S.tasks.filter(t=>t.q!==q.id);save();back(stack.length,()=>{Hall.sync(true);usual();toast(q.title+' is gone.',()=>{S.quests.splice(i,0,q);S.tasks.push(...cards);touch(q);save();Hall.sync(true);usual();});});},
   tTpl:k=>{draft.tpl=k;sheet.querySelectorAll('[data-a=tTpl]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===k));},
-  gDone:i=>{const q=curQ(),tp=sheetTopic(),c=colsOf(tp)[i];if(c.done)delete c.done;else c.done=true;tpTasks(q,tp).forEach(syncCol);go(()=>topicSheet(tp));},
+  gDone:i=>{const q=curQ(),tp=sheetTopic(),c=colsOf(tp)[i];if(c.done)delete c.done;else c.done=true;stageRules(q,tp);go(()=>topicSheet(tp));},
   gUp:i=>{const tp=sheetTopic(),c=colsOf(tp);i=+i;[c[i-1],c[i]]=[c[i],c[i-1]];go(()=>topicSheet(tp));},
-  gDel:i=>{const q=curQ(),tp=sheetTopic(),c=colsOf(tp),its=tpTasks(q,tp).filter(t=>colOfTask(t,q)===c[i].id);if(c.length<2)return;const [g]=c.splice(i,1),to=(its.length&&g.done?c.find(x=>x.done):null)||c.find(x=>!x.done)||c[0];its.forEach(t=>{t.col=to.id;t.ord=endOrd(q,to.id,t,tp);});tpTasks(q,tp).forEach(syncCol);go(()=>topicSheet(tp));if(its.length)toast('Its cards moved to '+to.name+'.');},
-  tDrop:()=>{const q=curQ(),tp=sheetTopic();if(!draft||draft.sure!==tp.id){draft={sure:tp.id};topicSheet(tp);return;}const lo=looseOf(q);tpTasks(q,tp).forEach(t=>{t.topic=lo.id;t.col=t.done?doneCol(lo):startCol(lo);t.ord=endOrd(q,t.col,t,lo);});q.topics=q.topics.filter(x=>x!==tp);V.tab=lo.id;touch(q);save();back();},
+  gDel:i=>{const q=curQ(),tp=sheetTopic(),c=colsOf(tp),its=tpTasks(q,tp).filter(t=>colOfTask(t,q)===c[i].id);if(c.length<2)return;const [g]=c.splice(i,1),to=(its.length&&g.done?c.find(x=>x.done)||c[c.length-1]:null)||c.find(x=>!x.done)||c[0];its.forEach(t=>{t.col=to.id;t.ord=endOrd(q,to.id,t,tp);});stageRules(q,tp);go(()=>topicSheet(tp));if(its.length)toast('Its cards moved to '+to.name+'.');},
+  tDrop:()=>{const q=curQ(),tp=sheetTopic();if(!draft||draft.sure!==tp.id){draft={sure:tp.id};topicSheet(tp);return;}const lo=looseOf(q);tpTasks(q,tp).forEach(t=>toTopic(t,q,lo));q.topics=q.topics.filter(x=>x!==tp);V.tab=lo.id;touch(q);save();back();},
   dates:datesSheet,won:wonSheet,backups:()=>{bks=null;backupsSheet();},
   goDate:(id,b)=>{const qid=b.dataset.q;back(stack.length,()=>{const t=id&&taskOf(id);if(t)goCard(t);else openCampaign(qid);});},openWon:id=>back(stack.length,()=>openCampaign(id)),
   signIn:doSignIn,signOut:()=>{if(!draft||draft.sure!=='out'){draft={sure:'out'};toast('Tap Sign out again to stop syncing on this device.');return;}draft=null;signOut();menu();},syncNow:async()=>{await syncNow();toast(syncText()+'.');},

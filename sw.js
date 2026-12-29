@@ -1,4 +1,4 @@
-const V='realm-hall-543';
+const V='realm-hall-550';
 const SHELL=['./','./index.html','./manifest.webmanifest','./firebase-config.js','./icon-192.png','./app/style.css','./app/data.js','./app/sync.js','./app/lines.js','./app/hall.js','./app/app.js',
 './app/fonts/grenze-gotisch-latin-wght-normal.woff2','./app/fonts/grenze-latin-500-normal.woff2','./app/fonts/grenze-latin-500-italic.woff2','./app/fonts/grenze-latin-600-normal.woff2'].concat([1,2,3,4,5,6,7,8,9,10].map(i=>'./app/reg/'+i+'.webp'));
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()));});
